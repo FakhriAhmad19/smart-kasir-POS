@@ -29,10 +29,10 @@ class OrderService
      * @param  array  $orderInfo  order_type, online_platform, app_table_id, table_name, customer_name
      * @param  array|null  $payment  method, discount, paid_amount
      */
-    public function create(array $items, array $orderInfo, ?array $payment, int $userId, ?string $notes = null): Transaction
+    public function create(array $items, array $orderInfo, ?array $payment, ?int $userId, ?string $notes = null, string $source = 'kasir'): Transaction
     {
-        return $this->withInvoiceRetry(function () use ($items, $orderInfo, $payment, $userId, $notes) {
-            return DB::transaction(function () use ($items, $orderInfo, $payment, $userId, $notes) {
+        return $this->withInvoiceRetry(function () use ($items, $orderInfo, $payment, $userId, $notes, $source) {
+            return DB::transaction(function () use ($items, $orderInfo, $payment, $userId, $notes, $source) {
                 if ($payment === null && $orderInfo['app_table_id']) {
                     // Serialise on the table row so two cashiers cannot open
                     // two bills on the same table at the same moment.
@@ -52,6 +52,7 @@ class OrderService
                     'app_user_id' => $userId,
                     'opened_by' => $userId,
                     ...$orderInfo,
+                    'source' => $source,
                     'queue_number' => $queue,
                     'total_amount' => $subtotal,
                     'discount_amount' => 0,
@@ -71,6 +72,34 @@ class OrderService
                 return $trx;
             });
         });
+    }
+
+    /**
+     * An order placed at a dine-in table by a waiter or by the guest via
+     * the table's QR code. It never takes payment: the items are added to
+     * the table's open bill (opened if the table has none) so they reach
+     * the kitchen/bar tickets right away, and the cashier collects later.
+     */
+    public function placeTableOrder(CafeTable $table, array $items, ?string $customerName, ?int $userId, string $source, ?string $notes = null): Transaction
+    {
+        $existing = Transaction::open()->where('app_table_id', $table->id)->first();
+
+        if ($existing) {
+            $bill = $this->addItems($existing, $items);
+            if ($customerName && ! $bill->customer_name) {
+                $bill->update(['customer_name' => $customerName]);
+            }
+
+            return $bill;
+        }
+
+        return $this->create($items, [
+            'order_type' => 'dine_in',
+            'online_platform' => null,
+            'app_table_id' => $table->id,
+            'table_name' => $table->name,
+            'customer_name' => $customerName,
+        ], null, $userId, $notes, $source);
     }
 
     /** Append more items to an open bill. */
@@ -217,7 +246,7 @@ class OrderService
             $product = Product::whereKey($item['id'])->lockForUpdate()->first();
             $qty = (int) $item['quantity'];
 
-            if (! $product || ! $product->is_active) {
+            if (! $product || ! $product->is_active || $product->is_raw_material) {
                 $label = $item['name'] ?? ('ID ' . $item['id']);
                 throw new OrderException("Produk '{$label}' tidak ditemukan atau non-aktif.");
             }
@@ -353,6 +382,7 @@ class OrderService
             'opened_by' => $bill->opened_by,
             'split_from_id' => $bill->id,
             'order_type' => $bill->order_type,
+            'source' => $bill->source,
             'online_platform' => $bill->online_platform,
             'app_table_id' => $bill->app_table_id,
             'table_name' => $bill->table_name,

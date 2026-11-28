@@ -7,6 +7,7 @@ use App\Models\CafeTable;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Services\MenuCatalog;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,35 +19,11 @@ class PosController extends Controller
     {
         // Shift enforcement moved to named route middleware `ensure.shift.open`.
     }
-    public function index()
+    public function index(MenuCatalog $menu)
     {
         $categories = Category::orderBy('name')->get();
-        $products = Product::with(['category', 'modifierGroups.activeOptions'])
-            ->where('is_active', true)
-            ->where('is_raw_material', false)
-            ->orderBy('name')
-            ->get();
-
-        // Modifier definitions per product for the selection modal, keyed
-        // by product id. Only products that actually have groups are sent.
-        $productModifiers = $products
-            ->filter(fn ($p) => $p->modifierGroups->isNotEmpty())
-            ->mapWithKeys(fn ($p) => [$p->id => $p->modifierGroups
-                ->filter(fn ($g) => $g->activeOptions->isNotEmpty())
-                ->map(fn ($g) => [
-                    'id' => $g->id,
-                    'name' => $g->name,
-                    'min' => $g->requiredMin(),
-                    'max' => $g->max_select,
-                    'label' => $g->selectionLabel(),
-                    'options' => $g->activeOptions->map(fn ($o) => [
-                        'id' => $o->id,
-                        'name' => $o->name,
-                        'price' => (float) $o->price,
-                        'is_default' => $o->is_default,
-                    ])->values(),
-                ])->values()]);
-
+        $products = $menu->products();
+        $productModifiers = $menu->modifiers($products);
         $tables = CafeTable::where('is_active', true)->ordered()->get(['id', 'name', 'area', 'capacity']);
 
         return view('pos.index', compact('categories', 'products', 'productModifiers', 'tables'));
@@ -116,7 +93,7 @@ class PosController extends Controller
         $bills = Transaction::open()
             ->withCount('details')
             ->orderBy('created_at')
-            ->get(['id', 'invoice_number', 'order_type', 'online_platform', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
+            ->get(['id', 'invoice_number', 'order_type', 'source', 'online_platform', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
 
         return response()->json(['success' => true, 'bills' => $bills]);
     }
@@ -220,14 +197,7 @@ class PosController extends Controller
 
     private function itemRules(): array
     {
-        return [
-            'items' => 'required|array|min:1',
-            'items.*.id' => 'required|exists:app_products,id',
-            'items.*.quantity' => 'required|integer|min:1',
-            'items.*.modifier_option_ids' => 'nullable|array|max:50',
-            'items.*.modifier_option_ids.*' => 'integer',
-            'items.*.notes' => 'nullable|string|max:255',
-        ];
+        return MenuCatalog::itemRules();
     }
 
     private function orderInfoRules(): array

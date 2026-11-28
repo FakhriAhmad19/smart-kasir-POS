@@ -42,5 +42,16 @@ class UserSeeder extends Seeder
             ]
         );
         $kasir->assignRole('kasir');
+
+        // Waiter Account
+        $waiter = User::firstOrCreate(
+            ['email' => 'waiter@smartkasir.com'],
+            [
+                'name' => 'Sari (Waiter)',
+                'password' => Hash::make('password'),
+                'is_active' => true,
+            ]
+        );
+        $waiter->assignRole('waiter');
     }
 }

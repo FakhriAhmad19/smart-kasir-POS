@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\CafeTable;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -51,6 +55,34 @@ class CafeTableController extends Controller
         }
 
         return redirect()->route('tables.index')->with('success', "{$created} meja berhasil ditambahkan.");
+    }
+
+    /** Printable QR cards that open the guest self-order page for each table. */
+    public function qrSheet(Request $request)
+    {
+        $tables = CafeTable::where('is_active', true)
+            ->when($request->filled('table'), fn ($q) => $q->whereKey($request->integer('table')))
+            ->ordered()
+            ->get();
+
+        $writer = new Writer(new ImageRenderer(new RendererStyle(220, 1), new SvgImageBackEnd()));
+        $cards = $tables->map(fn ($t) => [
+            'table' => $t,
+            'url' => $t->orderUrl(),
+            // Inline <svg> only: drop the XML declaration the writer prepends.
+            'svg' => strstr($writer->writeString($t->orderUrl()), '<svg'),
+        ]);
+
+        return view('tables.qr', compact('cards'));
+    }
+
+    /** Issue a new QR link for a table; previously printed QR codes stop working. */
+    public function regenerateQr(CafeTable $table)
+    {
+        $table->regenerateQrToken();
+
+        return redirect()->route('tables.qr', ['table' => $table->id])
+            ->with('success', "QR {$table->name} diperbarui. Cetak ulang dan ganti QR lama di meja.");
     }
 
     public function update(Request $request, CafeTable $table)

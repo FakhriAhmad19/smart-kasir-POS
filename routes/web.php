@@ -12,6 +12,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RawMaterialController;
 use App\Http\Controllers\RefundController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\TableOrderController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -21,14 +22,19 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     if (auth()->check()) {
-        return redirect()->route('dashboard');
+        return redirect(auth()->user()->homeUrl());
     }
     return redirect()->route('login');
 });
 
 Route::get('/home', function () {
-    return redirect()->route('dashboard');
+    return auth()->check() ? redirect(auth()->user()->homeUrl()) : redirect()->route('login');
 });
+
+// Guest self-order from a table's QR code (no login; paid later at the cashier)
+Route::get('/order/{token}', [TableOrderController::class, 'guest'])->name('table-order.show');
+Route::post('/order/{token}', [TableOrderController::class, 'guestStore'])->name('table-order.store')
+    ->middleware('throttle:10,1');
 
 Route::middleware(['auth'])->group(function () {
     // Dashboard
@@ -59,6 +65,13 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{bill}/pay', [PosController::class, 'payBill'])->name('pay');
             Route::post('/{bill}/cancel', [PosController::class, 'cancelBill'])->name('cancel');
         });
+    });
+
+    // Waiter order screen: orders go to the table's open bill and the
+    // kitchen/bar tickets; payment is taken later at the cashier.
+    Route::middleware('can:take-orders')->group(function () {
+        Route::get('/waiter', [TableOrderController::class, 'waiter'])->name('waiter.index');
+        Route::post('/waiter/orders', [TableOrderController::class, 'waiterStore'])->name('waiter.orders.store');
     });
 
     // Shift Management
@@ -96,6 +109,8 @@ Route::middleware(['auth'])->group(function () {
     // Cafe Tables (dine-in orders are delivered to a table)
     Route::middleware('can:manage-products')->group(function () {
         Route::post('/tables/bulk', [CafeTableController::class, 'bulkStore'])->name('tables.bulk');
+        Route::get('/tables/qr', [CafeTableController::class, 'qrSheet'])->name('tables.qr');
+        Route::post('/tables/{table}/qr', [CafeTableController::class, 'regenerateQr'])->name('tables.qr.regenerate');
         Route::resource('tables', CafeTableController::class)->only(['index', 'store', 'update', 'destroy']);
     });
 

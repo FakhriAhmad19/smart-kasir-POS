@@ -23,6 +23,7 @@ class Transaction extends Model
         'cancel_reason',
         'app_shift_id',
         'order_type',
+        'source',
         'online_platform',
         'app_table_id',
         'table_name',
@@ -46,6 +47,13 @@ class Transaction extends Model
         'dine_in' => 'Dine-in',
         'take_away' => 'Take Away',
         'online' => 'Online',
+    ];
+
+    /** Where the order was entered. */
+    public const SOURCES = [
+        'kasir' => 'Kasir',
+        'waiter' => 'Waiter',
+        'qr' => 'QR Meja',
     ];
 
     public const STATUS_OPEN = 'open';
@@ -99,6 +107,17 @@ class Transaction extends Model
     public function scopeOpen($query)
     {
         return $query->where('app_transactions.status', self::STATUS_OPEN);
+    }
+
+    /** Orders the kitchen and bar should see: open bills and paid sales. */
+    public function scopeForTickets($query)
+    {
+        return $query->whereIn('app_transactions.status', [self::STATUS_OPEN, self::STATUS_PAID]);
+    }
+
+    public function sourceLabel(): string
+    {
+        return self::SOURCES[$this->source] ?? 'Kasir';
     }
 
     public function isOpen(): bool

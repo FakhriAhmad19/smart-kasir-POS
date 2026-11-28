@@ -46,4 +46,16 @@ class User extends Authenticatable
     {
         return $this->hasMany(Transaction::class, 'app_user_id');
     }
+
+    /** First page this user may open: staff without the dashboard land on their own screen. */
+    public function homeUrl(): string
+    {
+        return match (true) {
+            $this->can('view-dashboard') => route('dashboard'),
+            $this->can('take-orders') => route('waiter.index'),
+            $this->can('view-barista-tickets') => route('tickets.index', 'barista'),
+            $this->can('view-kitchen-tickets') => route('tickets.index', 'kitchen'),
+            default => route('profile.edit'),
+        };
+    }
 }

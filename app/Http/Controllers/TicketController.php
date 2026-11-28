@@ -13,12 +13,17 @@ class TicketController extends Controller
         abort_unless(in_array($station, ['barista', 'kitchen'], true), 404);
         abort_unless(auth()->user()->can("view-{$station}-tickets"), 403);
 
-        $tickets = Transaction::paid()
-            ->where('paid_at', '>=', now()->subDay())
+        // Open bills (waiter / QR / bayar nanti) are cooked before payment,
+        // so they show up alongside paid orders.
+        $tickets = Transaction::forTickets()
+            ->where('created_at', '>=', now()->subDay())
             ->whereHas('details', fn ($q) => $q->where('station', $station))
-            ->with(['details' => fn ($q) => $q->where('station', $station)->with('product')])
-            ->orderBy('paid_at')
+            ->with(['details' => fn ($q) => $q->where('station', $station)->orderBy('id')->with('product')])
+            ->orderBy('created_at')
             ->get();
+
+        // Orders whose items are all ready go to the end of the board.
+        $tickets = $tickets->sortBy(fn ($t) => $t->details->every(fn ($d) => $d->ticket_status === TransactionDetail::TICKET_READY) ? 1 : 0)->values();
 
         return view('tickets.index', [
             'station' => $station,
@@ -34,7 +39,8 @@ class TicketController extends Controller
 
         $detail->load('transaction');
         abort_unless(
-            $detail->station === $station && $detail->transaction?->status === Transaction::STATUS_PAID,
+            $detail->station === $station
+                && in_array($detail->transaction?->status, [Transaction::STATUS_OPEN, Transaction::STATUS_PAID], true),
             404
         );
 

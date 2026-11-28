@@ -30,6 +30,7 @@ class RolePermissionSeeder extends Seeder
             'view-barista-tickets',
             'view-kitchen-tickets',
             'manage-refunds',
+            'take-orders',
         ];
 
         foreach ($permissions as $permission) {
@@ -42,6 +43,7 @@ class RolePermissionSeeder extends Seeder
         $kasirRole = Role::findOrCreate('kasir', 'web');
         $baristaRole = Role::findOrCreate('barista', 'web');
         $kitchenRole = Role::findOrCreate('kitchen', 'web');
+        $waiterRole = Role::findOrCreate('waiter', 'web');
 
         // Assign permissions
         $ownerRole->syncPermissions($permissions);
@@ -67,5 +69,8 @@ class RolePermissionSeeder extends Seeder
         $adminRole->givePermissionTo(['view-barista-tickets', 'view-kitchen-tickets']);
         $ownerRole->givePermissionTo('manage-refunds');
         $adminRole->givePermissionTo('manage-refunds');
+        // Waiters only take table orders; payment stays with the cashier.
+        $waiterRole->syncPermissions(['take-orders']);
+        $adminRole->givePermissionTo('take-orders');
     }
 }

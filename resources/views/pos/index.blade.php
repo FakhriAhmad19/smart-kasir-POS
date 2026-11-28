@@ -1118,7 +1118,8 @@
             function billLabel(b) {
                 const type = { dine_in: 'Dine-in', take_away: 'Take Away', online: 'Online' }[b.order_type] || '';
                 const who = b.table_name || b.customer_name || b.invoice_number;
-                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + (b.online_platform ? ' · ' + b.online_platform : '') + ' (' + type + ')';
+                const source = { waiter: ' · via Waiter', qr: ' · via QR Meja' }[b.source] || '';
+                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + (b.online_platform ? ' · ' + b.online_platform : '') + ' (' + type + ')' + source;
             }
 
             function minutesAgo(iso) {

@@ -52,6 +52,12 @@
                     @endif
                 @endcan
 
+                @can('take-orders')
+                <a href="{{ route('waiter.index') }}" class="sidebar-link {{ request()->routeIs('waiter.*') ? 'active' : '' }}">
+                    <i class="bi bi-person-badge"></i> <span>Pesanan Waiter</span>
+                </a>
+                @endcan
+
                 @can('view-barista-tickets')
                 <a href="{{ route('tickets.index', 'barista') }}" class="sidebar-link {{ request()->routeIs('tickets.*') && request()->route('station') === 'barista' ? 'active' : '' }}">
                     <i class="bi bi-cup-hot"></i> <span>Tiket Barista</span>
