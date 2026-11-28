@@ -162,7 +162,8 @@ return [
     */
 
     'features' => [
-        Features::registration(),
+        // Pendaftaran publik dimatikan: akun staf dibuat Owner lewat menu Tim & Akses.
+        // Features::registration(),
         Features::resetPasswords(),
         // Features::emailVerification(),
         // Profil & ganti kata sandi (yang sedang login) ditangani ProfileController sendiri
