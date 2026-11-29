@@ -160,12 +160,12 @@ Kafe menjual minuman racikan, bukan barang jadi. Untuk tahap ini tersedia:
 
 ## Batasan yang Masih Ada
 
-- **Item di bill terbuka belum bisa dihapus/diubah satu per satu.** Jika salah input, saat ini harus membatalkan seluruh bill. Void dengan PIN baru berlaku untuk transaksi yang sudah lunas (dari halaman Laporan).
-- **Membatalkan bill terbuka belum memerlukan PIN supervisor**, hanya alasan yang tercatat.
 - **Stok masih dihitung per menu**, belum dari resep bahan baku.
 - **QRIS masih statis** (placeholder), belum terhubung ke payment gateway.
-- Tiket station memakai **refresh manual**, belum otomatis/real-time.
-- **Timezone aplikasi masih UTC.** Laporan "hari ini" dan tanggal transaksi dihitung dengan jam UTC, sehingga penjualan pukul 00.00–07.00 WIB tercatat di tanggal sebelumnya. Perlu diputuskan sebelum dipakai produksi (ubah ke `Asia/Jakarta` + sesuaikan data lama).
+- **Tiket station diperbarui tiap 20 detik** (reload otomatis), belum real-time/notifikasi suara.
+- **Belum ada backup database otomatis**; atur dump harian MySQL di server toko.
+
+Sudah diselesaikan (29 Nov 2026): pesanan Waiter & QR meja langsung ke tiket sebagai open bill; hapus/kurangi item open bill dan batal bill wajib PIN supervisor (dibatasi 5 percobaan salah per 5 menit) dan tampil "Dibatalkan" di tiket; zona waktu `Asia/Jakarta` (data lama digeser +7 jam); pendaftaran publik dimatikan; `php artisan app:preflight` dan `scripts/build-deploy.sh` untuk go-live.
 
 ---
 

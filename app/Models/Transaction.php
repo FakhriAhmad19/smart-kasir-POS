@@ -109,12 +109,6 @@ class Transaction extends Model
         return $query->where('app_transactions.status', self::STATUS_OPEN);
     }
 
-    /** Orders the kitchen and bar should see: open bills and paid sales. */
-    public function scopeForTickets($query)
-    {
-        return $query->whereIn('app_transactions.status', [self::STATUS_OPEN, self::STATUS_PAID]);
-    }
-
     public function sourceLabel(): string
     {
         return self::SOURCES[$this->source] ?? 'Kasir';

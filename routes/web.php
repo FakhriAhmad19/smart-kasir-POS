@@ -64,6 +64,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{bill}/items', [PosController::class, 'addBillItems'])->name('items');
             Route::post('/{bill}/pay', [PosController::class, 'payBill'])->name('pay');
             Route::post('/{bill}/cancel', [PosController::class, 'cancelBill'])->name('cancel');
+            Route::post('/{bill}/items/{detail}/remove', [PosController::class, 'removeBillItem'])->name('items.remove');
         });
     });
 

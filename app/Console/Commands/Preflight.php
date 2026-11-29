@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -51,6 +52,12 @@ class Preflight extends Command
             Artisan::call('migrate:status', ['--pending' => true]);
             $pending = str_contains(Artisan::output(), 'Pending');
             $this->check('Semua migrasi sudah dijalankan', ! $pending, 'Jalankan: php artisan migrate --force');
+
+            $this->check(
+                'PIN supervisor sudah diatur',
+                filled(Setting::get('supervisor_pin_hash')),
+                'Owner mengatur PIN di menu Pengaturan; dipakai untuk hapus item, batal bill, void, dan refund.'
+            );
 
             $weak = User::where('is_active', true)->get(['email', 'password'])
                 ->filter(fn ($u) => Hash::check('password', $u->password))

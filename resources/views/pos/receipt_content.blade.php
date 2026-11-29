@@ -82,7 +82,7 @@
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px;">
-            @foreach($transaction->details as $detail)
+            @foreach($transaction->details->where('quantity', '>', 0) as $detail)
                 <tr>
                     <td colspan="3" style="font-weight: bold; padding-top: 2px;">{{ $detail->product->name ?? 'Produk' }}</td>
                 </tr>

@@ -7,8 +7,10 @@ use App\Models\CafeTable;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Models\TransactionDetail;
 use App\Services\MenuCatalog;
 use App\Services\OrderService;
+use App\Support\SupervisorPin;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -104,7 +106,11 @@ class PosController extends Controller
 
         return response()->json([
             'success' => true,
-            'bill' => $bill->load(['details.product:id,name,image', 'opener:id,name']),
+            // Removed lines stay for the audit trail but are not payable.
+            'bill' => $bill->load([
+                'details' => fn ($q) => $q->where('quantity', '>', 0)->with('product:id,name,image'),
+                'opener:id,name',
+            ]),
         ]);
     }
 
@@ -154,9 +160,13 @@ class PosController extends Controller
 
     public function cancelBill(Request $request, Transaction $bill, OrderService $orders)
     {
-        $request->validate(['reason' => 'required|string|min:3|max:255'], [
+        $request->validate([
+            'reason' => 'required|string|min:3|max:255',
+            'supervisor_pin' => 'required|digits_between:4,8',
+        ], $this->pinMessages() + [
             'reason.required' => 'Alasan pembatalan wajib diisi.',
         ]);
+        SupervisorPin::authorize($request->supervisor_pin);
 
         return $this->respond(
             fn () => $orders->cancel($bill, auth()->id(), trim($request->reason)),
@@ -164,7 +174,33 @@ class PosController extends Controller
         );
     }
 
+    /** Remove (part of) one line from an open bill; needs the supervisor PIN. */
+    public function removeBillItem(Request $request, Transaction $bill, TransactionDetail $detail, OrderService $orders)
+    {
+        $request->validate([
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'required|string|min:3|max:255',
+            'supervisor_pin' => 'required|digits_between:4,8',
+        ], $this->pinMessages() + [
+            'reason.required' => 'Alasan penghapusan wajib diisi.',
+        ]);
+        SupervisorPin::authorize($request->supervisor_pin);
+
+        return $this->respond(
+            fn () => $orders->removeBillItem($bill, $detail, (int) $request->quantity, auth()->id(), trim($request->reason)),
+            'Item dihapus dari bill dan stok dikembalikan.'
+        );
+    }
+
     // ------------------------------------------------------------------
+
+    private function pinMessages(): array
+    {
+        return [
+            'supervisor_pin.required' => 'Masukkan PIN supervisor.',
+            'supervisor_pin.digits_between' => 'PIN supervisor berupa 4–8 angka.',
+        ];
+    }
 
     private function respond(callable $action, string $message, bool $withReceipt = false)
     {

@@ -3,12 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\OrderException;
-use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Services\OrderService;
+use App\Support\SupervisorPin;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 class RefundController extends Controller
 {
@@ -47,7 +46,6 @@ class RefundController extends Controller
 
     private function authorizePin(string $pin): void
     {
-        $hash = Setting::get('supervisor_pin_hash');
-        abort_unless($hash && Hash::check($pin, $hash), 403, 'PIN supervisor salah atau belum diatur.');
+        SupervisorPin::authorize($pin);
     }
 }

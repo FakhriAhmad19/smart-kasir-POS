@@ -15,7 +15,8 @@ class TicketController extends Controller
 
         // Open bills (waiter / QR / bayar nanti) are cooked before payment,
         // so they show up alongside paid orders.
-        $tickets = Transaction::forTickets()
+        // Cancelled orders stay visible (marked) so the station stops making them.
+        $tickets = Transaction::whereIn('status', [Transaction::STATUS_OPEN, Transaction::STATUS_PAID, Transaction::STATUS_CANCELLED])
             ->where('created_at', '>=', now()->subDay())
             ->whereHas('details', fn ($q) => $q->where('station', $station))
             ->with(['details' => fn ($q) => $q->where('station', $station)->orderBy('id')->with('product')])
@@ -23,7 +24,8 @@ class TicketController extends Controller
             ->get();
 
         // Orders whose items are all ready go to the end of the board.
-        $tickets = $tickets->sortBy(fn ($t) => $t->details->every(fn ($d) => $d->ticket_status === TransactionDetail::TICKET_READY) ? 1 : 0)->values();
+        $tickets = $tickets->sortBy(fn ($t) => $t->status === Transaction::STATUS_CANCELLED
+            || $t->details->every(fn ($d) => $d->quantity === 0 || $d->ticket_status === TransactionDetail::TICKET_READY) ? 1 : 0)->values();
 
         return view('tickets.index', [
             'station' => $station,

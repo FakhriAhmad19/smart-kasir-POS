@@ -161,6 +161,50 @@ class OrderService
         });
     }
 
+    /**
+     * Remove some or all of one line from an open bill (wrong input, guest
+     * changed their mind) and return its stock. The line is kept with the
+     * removed quantity recorded, so the kitchen/bar ticket shows it as
+     * cancelled and the audit trail stays. A bill left with nothing on it
+     * is cancelled.
+     */
+    public function removeBillItem(Transaction $bill, TransactionDetail $detail, int $quantity, int $userId, string $reason): Transaction
+    {
+        return DB::transaction(function () use ($bill, $detail, $quantity, $userId, $reason) {
+            $bill = $this->lockOpenBill($bill);
+            $detail = $bill->details->firstWhere('id', $detail->id);
+            if (! $detail) {
+                throw new OrderException('Item tidak ada di bill ini. Muat ulang bill.');
+            }
+            if ($quantity < 1 || $quantity > $detail->quantity) {
+                throw new OrderException('Jumlah item yang dihapus tidak valid.');
+            }
+
+            Product::whereKey($detail->app_product_id)->increment('stock', $quantity);
+            $remaining = $detail->quantity - $quantity;
+            $detail->update([
+                'quantity' => $remaining,
+                'voided_quantity' => (int) $detail->voided_quantity + $quantity,
+                'voided_at' => now(),
+                'voided_by' => $userId,
+                'void_reason' => $reason,
+                'subtotal' => (float) $detail->selling_price * $remaining,
+            ]);
+
+            if ((int) $bill->details()->sum('quantity') === 0) {
+                $bill->update([
+                    'status' => Transaction::STATUS_CANCELLED,
+                    'cancelled_at' => now(),
+                    'cancelled_by' => $userId,
+                    'cancel_reason' => $reason,
+                ]);
+            }
+            $this->recalculate($bill);
+
+            return $bill;
+        });
+    }
+
     /** Refund a fully paid transaction and return every sold item to stock. */
     public function refund(Transaction $transaction, int $userId, string $reason): Transaction
     {

@@ -1309,6 +1309,7 @@
                                        data-id="${d.id}" data-price="${d.selling_price}">
                             </div>` : ''}
                         <span class="fw-bold flex-shrink-0 text-end" style="min-width: 90px;">Rp${formatRupiah(d.subtotal)}</span>
+                        ${split ? '' : `<button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0 bill-remove" data-id="${d.id}" title="Hapus item"><i class="bi bi-trash"></i></button>`}
                     </div>`;
                 }).join('');
                 updateBillTotals();
@@ -1401,22 +1402,80 @@
                 enterBillMode(viewingBill);
             });
 
-            document.getElementById('btnBillCancel').addEventListener('click', async () => {
+            /**
+             * Ask for reason + supervisor PIN (and quantity when maxQty > 1)
+             * before removing food/money from a bill. Resolves to null on cancel.
+             */
+            async function askSupervisor({ title, text, confirmText, maxQty = 0 }) {
                 const result = await Swal.fire({
                     icon: 'warning',
-                    title: 'Batalkan bill ini?',
-                    text: 'Stok semua item akan dikembalikan.',
-                    input: 'text',
-                    inputPlaceholder: 'Alasan pembatalan (wajib)',
-                    inputValidator: v => (!v || v.trim().length < 3) ? 'Isi alasan minimal 3 huruf.' : null,
+                    title,
+                    html: `<p class="mb-3">${escapeHtml(text)}</p>
+                        ${maxQty > 1 ? `<label class="form-label small fw-semibold d-block text-start" for="svQty">Jumlah dihapus (maks. ${maxQty})</label>
+                        <input id="svQty" type="number" class="form-control mb-2" min="1" max="${maxQty}" value="${maxQty}">` : ''}
+                        <label class="form-label small fw-semibold d-block text-start" for="svReason">Alasan</label>
+                        <input id="svReason" type="text" class="form-control mb-2" maxlength="255" placeholder="Contoh: salah input, pelanggan batal">
+                        <label class="form-label small fw-semibold d-block text-start" for="svPin">PIN supervisor</label>
+                        <input id="svPin" type="password" inputmode="numeric" autocomplete="off" class="form-control" maxlength="8" placeholder="4–8 angka">`,
+                    focusConfirm: false,
                     showCancelButton: true,
-                    confirmButtonText: 'Batalkan Bill',
+                    confirmButtonText: confirmText,
                     cancelButtonText: 'Kembali',
                     confirmButtonColor: '#dc2626',
+                    didOpen: () => document.getElementById(maxQty > 1 ? 'svQty' : 'svReason').focus(),
+                    preConfirm: () => {
+                        const quantity = maxQty > 1 ? parseInt(document.getElementById('svQty').value) : 1;
+                        const reason = document.getElementById('svReason').value.trim();
+                        const pin = document.getElementById('svPin').value.trim();
+                        if (maxQty > 1 && !(quantity >= 1 && quantity <= maxQty)) return Swal.showValidationMessage(`Jumlah harus 1–${maxQty}.`);
+                        if (reason.length < 3) return Swal.showValidationMessage('Isi alasan minimal 3 huruf.');
+                        if (!/^\d{4,8}$/.test(pin)) return Swal.showValidationMessage('PIN supervisor berupa 4–8 angka.');
+                        return { quantity, reason, supervisor_pin: pin };
+                    },
                 });
-                if (!result.isConfirmed) return;
+                return result.isConfirmed ? result.value : null;
+            }
+
+            billItemsEl.addEventListener('click', async e => {
+                const btn = e.target.closest('.bill-remove');
+                if (!btn) return;
+                const detail = viewingBill.details.find(d => d.id === parseInt(btn.dataset.id));
+                const name = detail.product ? detail.product.name : 'Produk';
+                const input = await askSupervisor({
+                    title: 'Hapus item dari bill?',
+                    text: `${detail.quantity}× ${name}. Stok dikembalikan dan dapur/bar melihatnya sebagai dibatalkan.`,
+                    confirmText: 'Hapus Item',
+                    maxQty: detail.quantity,
+                });
+                if (!input) return;
                 try {
-                    await api(`${billsUrl}/${viewingBill.id}/cancel`, 'POST', { reason: result.value.trim() });
+                    const data = await api(`${billsUrl}/${viewingBill.id}/items/${detail.id}/remove`, 'POST', input);
+                    refreshBills();
+                    refreshStocks();
+                    if (data.transaction.status !== 'open') {
+                        billModal().hide();
+                        if (activeBill && activeBill.id === viewingBill.id) exitBillMode();
+                        notify('success', 'Semua item dihapus, bill dibatalkan.');
+                        return;
+                    }
+                    notify('success', data.message);
+                    const fresh = await api(`${billsUrl}/${viewingBill.id}`);
+                    viewingBill = fresh.bill;
+                    renderBillDetail();
+                } catch (err) {
+                    notify('error', err.message);
+                }
+            });
+
+            document.getElementById('btnBillCancel').addEventListener('click', async () => {
+                const input = await askSupervisor({
+                    title: 'Batalkan bill ini?',
+                    text: 'Stok semua item dikembalikan dan pesanan ditandai DIBATALKAN di tiket dapur/bar.',
+                    confirmText: 'Batalkan Bill',
+                });
+                if (!input) return;
+                try {
+                    await api(`${billsUrl}/${viewingBill.id}/cancel`, 'POST', { reason: input.reason, supervisor_pin: input.supervisor_pin });
                     billModal().hide();
                     if (activeBill && activeBill.id === viewingBill.id) exitBillMode();
                     refreshBills();
