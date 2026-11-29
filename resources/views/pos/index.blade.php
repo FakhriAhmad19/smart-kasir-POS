@@ -282,6 +282,7 @@
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btnBillAddItems"><i class="bi bi-plus-lg me-1"></i>Tambah Pesanan</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBillPrint"><i class="bi bi-printer me-1"></i>Cetak Bill</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBillDownload"><i class="bi bi-download me-1"></i>Unduh</button>
                         <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btnBillCancel"><i class="bi bi-x-circle me-1"></i>Batalkan Bill</button>
                     </div>
 
@@ -454,10 +455,13 @@
                     <div class="bg-light p-3 rounded-3 mb-4 text-start overflow-auto" style="max-height: 350px;" id="receiptContainer"></div>
                     
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary w-50 btn-touch" data-bs-dismiss="modal">
+                        <button type="button" class="btn btn-outline-secondary flex-fill btn-touch" data-bs-dismiss="modal">
                             Transaksi Baru
                         </button>
-                        <button type="button" class="btn btn-primary w-50 btn-touch fw-bold" onclick="printReceipt()">
+                        <button type="button" class="btn btn-outline-primary flex-fill btn-touch fw-bold" onclick="downloadReceipt()">
+                            <i class="bi bi-download me-2"></i> Unduh PDF
+                        </button>
+                        <button type="button" class="btn btn-primary flex-fill btn-touch fw-bold" onclick="printReceipt()">
                             <i class="bi bi-printer-fill me-2"></i> Cetak Struk
                         </button>
                     </div>
@@ -1086,6 +1090,14 @@
             // --- Open bills (bayar nanti) -----------------------------------
             const billsUrl = @json(route('pos.bills.index'));
             const receiptUrlTemplate = @json(route('pos.receipt', ['transaction' => '__ID__']));
+            const receiptDownloadTemplate = @json(route('pos.receipt.download', ['transaction' => '__ID__']));
+
+            // Download the last receipt as a PDF sized to the selected paper roll.
+            window.downloadReceipt = function () {
+                if (!lastProcessedTransaction) return;
+                const paper = (localStorage.getItem('pos_paper_size') || '58mm') === '80mm' ? '80' : '58';
+                window.location.href = receiptDownloadTemplate.replace('__ID__', lastProcessedTransaction.id) + '?paper=' + paper;
+            };
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const Modal = () => (window.bootstrap || bootstrap).Modal;
             // focus:false so SweetAlert inputs work on top of these modals.
@@ -1393,6 +1405,10 @@
                 }
             });
 
+            document.getElementById('btnBillDownload').addEventListener('click', () => {
+                window.location.href = receiptDownloadTemplate.replace('__ID__', viewingBill.id);
+            });
+
             document.getElementById('btnBillPrint').addEventListener('click', () => {
                 window.open(receiptUrlTemplate.replace('__ID__', viewingBill.id), '_blank');
             });
@@ -1624,7 +1640,12 @@
 
                         // Center Align
                         commands.push(0x1B, 0x61, 0x01);
-                        commands.push(...encoder.encode("SMART KASIR UMKM\nJl. Raya Utama No. 88\nTelp: 0812-3456-7890\n--------------------------------\n"));
+                        const storeHeader = {{ \Illuminate\Support\Js::from(implode("\n", array_filter([
+                            \App\Models\Setting::get('store_name', 'Restoku'),
+                            \App\Models\Setting::get('store_address'),
+                            \App\Models\Setting::get('store_phone') ? 'Telp: ' . \App\Models\Setting::get('store_phone') : null,
+                        ]))) }};
+                        commands.push(...encoder.encode(storeHeader + "\n--------------------------------\n"));
 
                         // Left Align
                         commands.push(0x1B, 0x61, 0x00);

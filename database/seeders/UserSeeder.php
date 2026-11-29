@@ -15,6 +15,8 @@ class UserSeeder extends Seeder
         ['email' => 'admin@smartkasir.com', 'name' => 'Admin Toko', 'role' => 'admin'],
         ['email' => 'kasir@smartkasir.com', 'name' => 'Budi (Kasir)', 'role' => 'kasir'],
         ['email' => 'waiter@smartkasir.com', 'name' => 'Sari (Waiter)', 'role' => 'waiter'],
+        ['email' => 'barista@smartkasir.com', 'name' => 'Dimas (Barista)', 'role' => 'barista'],
+        ['email' => 'kitchen@smartkasir.com', 'name' => 'Rina (Kitchen)', 'role' => 'kitchen'],
     ];
 
     public function run(): void

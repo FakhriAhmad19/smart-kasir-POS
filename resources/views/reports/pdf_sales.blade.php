@@ -94,7 +94,7 @@
     <button class="btn-print" onclick="window.print()">📄 Unduh / Cetak PDF</button>
 
     <div class="header">
-        <h2>{{ \App\Models\Setting::get('store_name', 'SMART KASIR UMKM') }}</h2>
+        <h2>{{ \App\Models\Setting::get('store_name', 'Restoku') }}</h2>
         <p>{{ \App\Models\Setting::get('store_address', 'Jl. Raya Utama No. 88, Indonesia') }} | Telp: {{ \App\Models\Setting::get('store_phone', '0812-3456-7890') }}</p>
     </div>
 

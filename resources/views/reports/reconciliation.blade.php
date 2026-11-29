@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Rekonsiliasi Kasir - Smart Kasir</x-slot>
+    <x-slot name="title">Rekonsiliasi Kasir</x-slot>
     <x-slot name="header">Rekonsiliasi Harian Kasir (Close Shift)</x-slot>
 
     <!-- Filter Card -->

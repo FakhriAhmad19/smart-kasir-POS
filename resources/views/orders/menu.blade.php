@@ -1,5 +1,5 @@
 @php
-    $storeName = \App\Models\Setting::get('store_name', 'Smart Kasir');
+    $storeName = \App\Models\Setting::get('store_name', 'Restoku');
     $isGuest = $mode === 'guest';
     $menuProducts = $products->map(fn ($p) => [
         'id' => $p->id,

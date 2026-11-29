@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Varian & Modifier - Smart Kasir</x-slot>
+    <x-slot name="title">Varian & Modifier</x-slot>
     <x-slot name="header">Varian & Modifier Menu</x-slot>
 
     <div class="card card-glass border-0 mb-4 shadow-sm">

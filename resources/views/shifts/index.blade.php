@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Shift Kasir & Audit Laci - Smart Kasir</x-slot>
+    <x-slot name="title">Shift Kasir & Audit Laci</x-slot>
     <x-slot name="header">Shift Kasir & Rekonsiliasi Modal Laci</x-slot>
 
     <div class="row g-4 mb-4">

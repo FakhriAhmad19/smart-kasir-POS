@@ -5,7 +5,7 @@
     $selected = collect(old('product_ids', $selectedProductIds))->map(fn ($id) => (int) $id)->all();
 @endphp
 <x-app-layout>
-    <x-slot name="title">{{ $isEdit ? 'Edit' : 'Tambah' }} Grup Modifier - Smart Kasir</x-slot>
+    <x-slot name="title">{{ $isEdit ? 'Edit' : 'Tambah' }} Grup Modifier</x-slot>
     <x-slot name="header">{{ $isEdit ? 'Edit Grup: ' . $group->name : 'Tambah Grup Varian / Modifier' }}</x-slot>
 
     <div class="mb-4">

@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Meja - Smart Kasir</x-slot>
+    <x-slot name="title">Meja</x-slot>
     <x-slot name="header">Manajemen Meja</x-slot>
 
     @if($errors->any())

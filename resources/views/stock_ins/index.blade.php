@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Riwayat Barang Masuk - Smart Kasir</x-slot>
+    <x-slot name="title">Riwayat Barang Masuk</x-slot>
     <x-slot name="header">Histori & Restock Barang Masuk</x-slot>
 
     <div class="card card-glass border-0 mb-4">

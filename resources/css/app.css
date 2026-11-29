@@ -617,7 +617,8 @@ h4, h5, h6, .h4, .h5, .h6 { letter-spacing: -0.01em; }
 .swal2-title { font-family: var(--font-display) !important; font-weight: 650 !important; color: var(--text-primary) !important; }
 .swal2-html-container { color: var(--text-secondary) !important; }
 .swal2-styled { border-radius: var(--radius-sm) !important; font-weight: 650 !important; padding: .6rem 1.3rem !important; }
-.swal2-styled.swal2-confirm { background-color: var(--brand-500); }
+/* Default via the variable SweetAlert reads, so confirmButtonColor (set inline) still wins. */
+.swal2-styled.swal2-confirm { --swal2-confirm-button-background-color: var(--brand-500); }
 .swal2-styled:focus { box-shadow: var(--ring) !important; }
 .swal2-input { border-radius: var(--radius-sm) !important; border-color: var(--border-strong) !important; }
 .swal2-icon.swal2-success { border-color: var(--brand-success) !important; color: var(--brand-success) !important; }

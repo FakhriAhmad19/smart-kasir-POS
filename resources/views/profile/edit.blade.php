@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Profil Saya - Smart Kasir</x-slot>
+    <x-slot name="title">Profil Saya</x-slot>
     <x-slot name="header">Profil Saya</x-slot>
 
     <div class="row justify-content-center">

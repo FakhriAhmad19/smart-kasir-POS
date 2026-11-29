@@ -11,7 +11,7 @@ class SettingController extends Controller
     public function index()
     {
         $settings = [
-            'store_name' => Setting::get('store_name', 'SMART KASIR UMKM'),
+            'store_name' => Setting::get('store_name', 'Restoku'),
             'store_address' => Setting::get('store_address', 'Jl. Raya Utama No. 88, Indonesia'),
             'store_phone' => Setting::get('store_phone', '0812-3456-7890'),
             'store_email' => Setting::get('store_email', 'info@smartkasir.com'),

@@ -54,6 +54,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')
             ->middleware('ensure.shift.open');
         Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
+        Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
         Route::get('/pos/stocks', [PosController::class, 'stocks'])->name('pos.stocks');
 
         // Open bills (bayar nanti)

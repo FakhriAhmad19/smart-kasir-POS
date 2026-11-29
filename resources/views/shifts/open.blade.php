@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Buka Shift Kasir - Smart Kasir</x-slot>
+    <x-slot name="title">Buka Shift Kasir</x-slot>
     <x-slot name="header">Buka Shift Kasir Baru (Open Shift)</x-slot>
 
     <div class="row justify-content-center">

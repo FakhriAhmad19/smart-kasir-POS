@@ -1,4 +1,4 @@
-@php $storeName = \App\Models\Setting::get('store_name', 'Smart Kasir'); @endphp
+@php $storeName = \App\Models\Setting::get('store_name', 'Restoku'); @endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>

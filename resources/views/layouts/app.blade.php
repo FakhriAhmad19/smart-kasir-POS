@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $title ?? 'Smart Kasir POS UMKM' }}</title>
+    <title>{{ isset($title) ? $title . ' · ' : '' }}{{ \App\Models\Setting::get('store_name', 'Restoku') }}</title>
     
     @include('partials.head-assets')
 </head>
@@ -26,7 +26,7 @@
             <div class="sidebar-brand d-flex align-items-center gap-2">
                 <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
                 <div class="min-w-0">
-                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}</div>
+                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag">Café POS</div>
                 </div>
             </div>

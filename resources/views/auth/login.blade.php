@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Masuk · {{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}</title>
+    <title>Masuk · {{ \App\Models\Setting::get('store_name', 'Restoku') }}</title>
     @include('partials.head-assets')
 </head>
 <body>
@@ -17,7 +17,7 @@
             <div class="d-flex align-items-center gap-2 position-relative">
                 <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
                 <div>
-                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}</div>
+                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag" style="color: rgba(245, 248, 255,.6);">Café POS</div>
                 </div>
             </div>
@@ -88,6 +88,8 @@
                         <button type="button" class="demo-chip" onclick="fillCreds('admin@smartkasir.com')"><i class="bi bi-person-gear me-1"></i>Admin</button>
                         <button type="button" class="demo-chip" onclick="fillCreds('kasir@smartkasir.com')"><i class="bi bi-cup-straw me-1"></i>Kasir</button>
                         <button type="button" class="demo-chip" onclick="fillCreds('waiter@smartkasir.com')"><i class="bi bi-person-badge me-1"></i>Waiter</button>
+                        <button type="button" class="demo-chip" onclick="fillCreds('barista@smartkasir.com')"><i class="bi bi-cup-hot me-1"></i>Barista</button>
+                        <button type="button" class="demo-chip" onclick="fillCreds('kitchen@smartkasir.com')"><i class="bi bi-fire me-1"></i>Kitchen</button>
                     </div>
                 </div>
                 @endif

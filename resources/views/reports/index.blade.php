@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Laporan Penjualan - Smart Kasir</x-slot>
+    <x-slot name="title">Laporan Penjualan</x-slot>
     <x-slot name="header">Laporan Transaksi & Penjualan</x-slot>
 
     <!-- Filter Card -->
@@ -175,6 +175,7 @@
                                     <a href="{{ route('pos.receipt', $trx->id) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3" title="Cetak Struk Thermal">
                                         <i class="bi bi-printer me-1"></i> Struk
                                     </a>
+                                    <a href="{{ route('pos.receipt.download', $trx->id) }}" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" title="Unduh struk (PDF)"><i class="bi bi-download"></i></a>
                                     @can('manage-refunds')
                                         <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-1 px-3 mt-1" data-bs-toggle="modal" data-bs-target="#refundModal{{ $trx->id }}">Refund</button>
                                     @endcan

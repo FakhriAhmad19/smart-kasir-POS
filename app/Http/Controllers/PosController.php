@@ -11,6 +11,7 @@ use App\Models\TransactionDetail;
 use App\Services\MenuCatalog;
 use App\Services\OrderService;
 use App\Support\SupervisorPin;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -295,6 +296,45 @@ class PosController extends Controller
 
     public function showReceipt(Transaction $transaction)
     {
+        $this->authorizeReceipt($transaction);
+
+        $transaction->load(['details.product', 'user']);
+        return view('pos.receipt_content', compact('transaction'));
+    }
+
+    /** The receipt as a PDF sized to a 58mm or 80mm thermal roll. */
+    public function downloadReceipt(Request $request, Transaction $transaction)
+    {
+        $this->authorizeReceipt($transaction);
+        $transaction->load(['details.product', 'user', 'opener']);
+
+        $wide = $request->query('paper') === '80';
+        $width = ($wide ? 80 : 58) * 72 / 25.4; // mm → pt
+        $view = view('pos.receipt_pdf', ['transaction' => $transaction, 'fontSize' => $wide ? 9 : 8])->render();
+
+        // Render once on a very long page to measure the content, then
+        // again on a page exactly that tall so the PDF has no blank tail.
+        $height = 0.0;
+        $measure = Pdf::loadHTML($view)->setPaper([0, 0, $width, 5000]);
+        $measure->getDomPDF()->setCallbacks([[
+            'event' => 'end_frame',
+            'f' => function ($frame) use (&$height) {
+                if ($frame->get_node()->nodeName === 'body') {
+                    $height = max($height, (float) $frame->get_margin_height());
+                }
+            },
+        ]]);
+        $measure->render();
+
+        $filename = 'Struk-' . str_replace(['/', '\\'], '-', $transaction->invoice_number) . '.pdf';
+
+        return Pdf::loadHTML($view)
+            ->setPaper([0, 0, $width, max(200, $height + 24)])
+            ->download($filename);
+    }
+
+    private function authorizeReceipt(Transaction $transaction): void
+    {
         // Prevent IDOR: only the cashier who owns the transaction, or a user
         // allowed to view financial reports (owner/admin), may view the receipt.
         // Open bills can be printed by any cashier (shared tables).
@@ -304,8 +344,5 @@ class PosController extends Controller
             && ! auth()->user()->can('view-financial-reports')) {
             abort(403);
         }
-
-        $transaction->load(['details.product', 'user']);
-        return view('pos.receipt_content', compact('transaction'));
     }
 }

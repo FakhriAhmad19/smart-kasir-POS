@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Manajemen Pengguna - Smart Kasir</x-slot>
+    <x-slot name="title">Manajemen Pengguna</x-slot>
     <x-slot name="header">Manajemen Pengguna</x-slot>
 
     @php

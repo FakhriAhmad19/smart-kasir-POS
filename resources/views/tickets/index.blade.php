@@ -1,12 +1,20 @@
 <x-app-layout>
-    <x-slot name="title">Tiket {{ $stationLabel }} - Smart Kasir</x-slot>
+    <x-slot name="title">Tiket {{ $stationLabel }}</x-slot>
     <x-slot name="header">Tiket {{ $stationLabel }}</x-slot>
 
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <div><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Halaman diperbarui otomatis tiap 20 detik.</small></div>
-        <div class="btn-group"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()"><i class="bi bi-arrow-clockwise"></i></button></div>
+        <div><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
+        <div class="btn-group"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
     </div>
-    <div class="row g-3">
+    @php
+        // Fingerprints the live poller compares to decide when to chime.
+        $activeIds = $tickets->where('status', '!=', \App\Models\Transaction::STATUS_CANCELLED)
+            ->flatMap(fn ($t) => $t->details->where('quantity', '>', 0)->pluck('id'))->values();
+        $cancelKeys = $tickets->flatMap(fn ($t) => $t->details
+            ->filter(fn ($d) => $t->status === \App\Models\Transaction::STATUS_CANCELLED || $d->voided_quantity > 0)
+            ->map(fn ($d) => $d->id . ':' . ($t->status === \App\Models\Transaction::STATUS_CANCELLED ? 'x' : $d->voided_quantity)))->values();
+    @endphp
+    <div class="row g-3" id="ticketBoard" data-active='@json($activeIds)' data-cancelled='@json($cancelKeys)'>
         @forelse($tickets as $ticket)
             @php $ticketCancelled = $ticket->status === \App\Models\Transaction::STATUS_CANCELLED; @endphp
             <div class="col-md-6 col-xl-4">
@@ -73,7 +81,90 @@
         @endforelse
     </div>
     <script>
-        // Keep the board live without a manual reload.
-        setTimeout(() => location.reload(), 20000);
+    (() => {
+        // Live board: re-fetch this page every few seconds, swap the cards
+        // in place and chime when an order arrives or gets cancelled.
+        const POLL_MS = 8000;
+        const board = () => document.getElementById('ticketBoard');
+        const toggle = document.getElementById('soundToggle');
+        const baseTitle = document.title;
+        let soundOn = localStorage.getItem('ticketSound') === '1';
+        let audio = null;
+        let busy = false;
+
+        function renderToggle() {
+            toggle.querySelector('i').className = soundOn ? 'bi bi-volume-up' : 'bi bi-volume-mute';
+            toggle.querySelector('span').textContent = soundOn ? 'Suara aktif' : 'Suara mati';
+            toggle.classList.toggle('btn-success', soundOn);
+            toggle.classList.toggle('btn-outline-secondary', !soundOn);
+        }
+
+        // Browsers only allow audio after a click, so the toggle unlocks it.
+        toggle.addEventListener('click', () => {
+            soundOn = !soundOn;
+            localStorage.setItem('ticketSound', soundOn ? '1' : '0');
+            if (soundOn) { audio = audio || new AudioContext(); audio.resume(); chime([880]); }
+            renderToggle();
+        });
+
+        function chime(freqs, type = 'sine') {
+            if (!soundOn) return;
+            audio = audio || new AudioContext();
+            if (audio.state === 'suspended') audio.resume();
+            freqs.forEach((f, i) => {
+                const t = audio.currentTime + i * 0.22;
+                const osc = audio.createOscillator();
+                const gain = audio.createGain();
+                osc.type = type;
+                osc.frequency.value = f;
+                gain.gain.setValueAtTime(0.0001, t);
+                gain.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+                osc.connect(gain).connect(audio.destination);
+                osc.start(t);
+                osc.stop(t + 0.21);
+            });
+        }
+
+        const parse = (el, key) => { try { return JSON.parse(el.dataset[key] || '[]'); } catch (_) { return []; } };
+
+        async function poll() {
+            if (busy || document.querySelector('form[data-submitting]')) return;
+            busy = true;
+            try {
+                const res = await fetch(location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+                if (!res.ok || res.redirected) return; // e.g. session expired → leave the board as is
+                const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+                const next = doc.getElementById('ticketBoard');
+                if (!next) return;
+
+                const current = board();
+                const oldActive = new Set(parse(current, 'active'));
+                const oldCancelled = new Set(parse(current, 'cancelled'));
+                const added = parse(next, 'active').filter(id => !oldActive.has(id));
+                const cancelled = parse(next, 'cancelled').filter(k => !oldCancelled.has(k));
+
+                if (current.innerHTML !== next.innerHTML) {
+                    current.replaceWith(next);
+                }
+                if (cancelled.length) {
+                    chime([392, 330, 262], 'square');
+                    document.title = '(Batal!) ' + baseTitle;
+                } else if (added.length) {
+                    chime([660, 880]);
+                    document.title = '(Baru) ' + baseTitle;
+                }
+            } catch (_) {
+                // Network hiccup: try again on the next tick.
+            } finally {
+                busy = false;
+            }
+        }
+
+        document.addEventListener('submit', e => e.target.setAttribute('data-submitting', '1'));
+        document.addEventListener('click', () => { document.title = baseTitle; });
+        renderToggle();
+        setInterval(poll, POLL_MS);
+    })();
     </script>
 </x-app-layout>

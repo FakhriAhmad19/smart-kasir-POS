@@ -65,4 +65,20 @@ class GoLiveTest extends TestCase
             ->expectsOutputToContain('owner@smartkasir.com')
             ->assertFailed();
     }
+
+    public function test_login_ignores_remembered_page_the_role_cannot_open(): void
+    {
+        $this->seed();
+        $kitchen = \App\Models\User::factory()->create(['email' => 'dapur@example.com']);
+        $kitchen->assignRole('kitchen');
+
+        $this->get('/pos')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'dapur@example.com', 'password' => 'password'])
+            ->assertRedirect(route('tickets.index', 'kitchen'));
+
+        auth()->logout();
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'owner@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect('/tickets/kitchen');
+    }
 }

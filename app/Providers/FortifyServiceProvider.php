@@ -28,9 +28,39 @@ class FortifyServiceProvider extends ServiceProvider
         {
             public function toResponse($request)
             {
-                return $request->wantsJson()
-                    ? response()->json(['two_factor' => false])
-                    : redirect()->intended($request->user()->homeUrl());
+                if ($request->wantsJson()) {
+                    return response()->json(['two_factor' => false]);
+                }
+
+                $user = $request->user();
+                $intended = $request->session()->pull('url.intended');
+
+                return redirect($intended && $this->allowed($user, $intended) ? $intended : $user->homeUrl());
+            }
+
+            /**
+             * The page someone tried to open before logging in is only worth
+             * returning to when their role may open it; otherwise a barista
+             * who first hit /pos would land on a 403 right after login.
+             */
+            private function allowed($user, string $url): bool
+            {
+                try {
+                    $route = app('router')->getRoutes()->match(\Illuminate\Http\Request::create($url));
+                } catch (\Throwable) {
+                    return false;
+                }
+
+                foreach ($route->gatherMiddleware() as $middleware) {
+                    if (is_string($middleware) && str_starts_with($middleware, 'can:')) {
+                        $ability = explode(',', substr($middleware, 4))[0];
+                        if (! $user->can($ability)) {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
             }
         });
     }
