@@ -149,4 +149,186 @@ class SecurityFixesTest extends TestCase
             ->assertHeaderMissing('X-Powered-By')
             ->assertHeader('Content-Security-Policy');
     }
+
+    // ---- Round 2 findings -------------------------------------------------
+
+    private function waiterBill(?string $notes = null): Transaction
+    {
+        $this->actingAs($this->demoUser('waiter@smartkasir.com'))->postJson('/waiter/orders', [
+            'table_id' => CafeTable::firstOrFail()->id,
+            'notes' => $notes,
+            'items' => [
+                ['id' => $this->product('MKN-002')->id, 'quantity' => 2],
+                ['id' => $this->product('MNM-003')->id, 'quantity' => 1],
+            ],
+        ])->assertOk();
+
+        return Transaction::open()->latest('id')->firstOrFail();
+    }
+
+    public function test_cost_price_never_reaches_the_cashier(): void
+    {
+        $bill = $this->waiterBill();
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $this->openShiftFor($kasir);
+
+        $show = $this->actingAs($kasir)->getJson("/pos/bills/{$bill->id}")->assertOk();
+        $this->assertStringNotContainsString('purchase_price', $show->getContent());
+
+        $paid = $this->actingAs($kasir)->postJson("/pos/bills/{$bill->id}/pay", ['payment_method' => 'qris', 'paid_amount' => 0])->assertOk();
+        $this->assertStringNotContainsString('purchase_price', $paid->getContent());
+    }
+
+    public function test_messages_are_indonesian(): void
+    {
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $this->openShiftFor($kasir);
+        $bill = $this->waiterBill();
+
+        $this->actingAs($kasir)->postJson("/pos/bills/{$bill->id}/pay", ['payment_method' => 'cash', 'paid_amount' => 100000, 'discount_amount' => -5000])
+            ->assertUnprocessable()->assertJsonPath('errors.discount_amount.0', 'diskon minimal 0.');
+
+        $this->postJson('/order/token-salah', ['customer_name' => 'A', 'items' => []])
+            ->assertNotFound()->assertJsonPath('message', 'QR meja tidak dikenali atau meja sedang tidak dipakai. Scan ulang QR di meja Anda atau panggil waiter.');
+        $this->actingAs($kasir)->getJson('/pos/bills/999999')->assertNotFound()->assertJsonPath('message', 'Data tidak ditemukan.');
+        $this->get('/order/token-salah')->assertNotFound()->assertSee('Halaman tidak ditemukan');
+    }
+
+    public function test_split_part_keeps_order_note_on_its_ticket(): void
+    {
+        $bill = $this->waiterBill('Alergi kacang')->load('details');
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $this->openShiftFor($kasir);
+        $line = $bill->details->first();
+
+        $this->actingAs($kasir)->postJson("/pos/bills/{$bill->id}/pay", [
+            'payment_method' => 'qris', 'paid_amount' => 0,
+            'lines' => [['detail_id' => $line->id, 'quantity' => 1]],
+        ])->assertOk();
+
+        $part = Transaction::where('split_from_id', $bill->id)->firstOrFail();
+        $this->assertSame('Alergi kacang', $part->notes);
+    }
+
+    public function test_open_bill_includes_tax_and_service_from_the_first_order(): void
+    {
+        Setting::set('tax_rate', '10');
+        Setting::set('service_charge_rate', '5');
+        $bill = $this->waiterBill();
+
+        $this->assertGreaterThan(0, (float) $bill->tax_amount);
+        $this->assertGreaterThan(0, (float) $bill->service_charge_amount);
+        $this->assertEqualsWithDelta(
+            (float) $bill->total_amount + (float) $bill->tax_amount + (float) $bill->service_charge_amount,
+            (float) $bill->final_amount,
+            0.01
+        );
+    }
+
+    // ---- Round 2 security findings ---------------------------------------
+
+    public function test_qr_token_variants_are_rejected(): void
+    {
+        $table = CafeTable::firstOrFail();
+        $item = [['id' => $this->product('MKN-002')->id, 'quantity' => 1]];
+
+        $this->get('/order/' . strtoupper($table->qr_token))->assertNotFound();
+        $this->get('/order/' . strtolower($table->qr_token))->assertNotFound();
+        $this->getJson('/order/' . $table->qr_token . '%20/status')->assertNotFound();
+        $this->postJson('/order/' . strtoupper($table->qr_token), ['customer_name' => 'X', 'items' => $item])->assertNotFound();
+        $this->get('/order/' . $table->qr_token)->assertOk();
+        $this->assertSame(0, Transaction::count());
+    }
+
+    public function test_failed_logins_are_limited_per_account_and_accents_do_not_match(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$i}"])
+                ->post('/login', ['email' => 'kasir@smartkasir.com', 'password' => 'salah'])
+                ->assertSessionHasErrors('email');
+        }
+
+        // Correct password from yet another IP is still refused while the account is locked.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->post('/login', ['email' => 'kasir@smartkasir.com', 'password' => 'password'])
+            ->assertSessionHasErrors('email');
+        $this->assertStringStartsWith('Terlalu banyak percobaan masuk yang gagal untuk akun ini.', session('errors')->first('email'));
+        $this->assertGuest();
+
+        // An accented variant is a different (unknown) account, not a way around the lock.
+        $this->post('/login', ['email' => 'ówner@smartkasir.com', 'password' => 'password'])->assertSessionHasErrors('email');
+        $this->assertGuest();
+    }
+
+    public function test_successful_logins_do_not_use_up_the_failed_attempt_quota(): void
+    {
+        for ($i = 0; $i < 12; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.1.0.{$i}"])
+                ->post('/login', ['email' => 'owner@smartkasir.com', 'password' => 'password'])
+                ->assertRedirect();
+            auth()->logout();
+        }
+    }
+
+    public function test_owner_resetting_a_staff_password_revokes_their_sessions(): void
+    {
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $oldToken = $kasir->remember_token;
+        \Illuminate\Support\Facades\DB::table('app_sessions')->insert([
+            'id' => 'sesi-lama-kasir', 'user_id' => $kasir->id, 'ip_address' => '10.9.9.9',
+            'user_agent' => 'test', 'payload' => '', 'last_activity' => now()->timestamp,
+        ]);
+
+        $this->actingAs($this->demoUser('owner@smartkasir.com'))->put("/users/{$kasir->id}", [
+            'name' => $kasir->name, 'email' => $kasir->email, 'role' => 'kasir', 'is_active' => 1,
+            'password' => 'katasandibaru1', 'password_confirmation' => 'katasandibaru1',
+        ])->assertRedirect('/users');
+
+        $this->assertDatabaseMissing('app_sessions', ['id' => 'sesi-lama-kasir']);
+        $this->assertNotSame($oldToken, $kasir->fresh()->remember_token);
+    }
+
+    public function test_guest_stock_message_hides_exact_count(): void
+    {
+        $table = CafeTable::firstOrFail();
+        $product = $this->product('MKN-002');
+        $product->update(['stock' => 3]);
+
+        $res = $this->postJson("/order/{$table->qr_token}", ['customer_name' => 'A', 'items' => [['id' => $product->id, 'quantity' => 5]]])
+            ->assertUnprocessable();
+        $this->assertStringNotContainsString('3', $res->json('message'));
+    }
+
+    public function test_unknown_urls_also_get_security_headers(): void
+    {
+        $this->get('/halaman-tidak-ada')->assertNotFound()
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeaderMissing('X-Powered-By');
+    }
+
+    public function test_paid_bill_status_hides_previous_guest_details(): void
+    {
+        $table = CafeTable::firstOrFail();
+        $this->postJson("/order/{$table->qr_token}", ['customer_name' => 'Tamu Lama', 'notes' => 'rahasia',
+            'items' => [['id' => $this->product('MKN-002')->id, 'quantity' => 1]]])->assertOk();
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $this->openShiftFor($kasir);
+        $bill = Transaction::open()->firstOrFail();
+        $this->actingAs($kasir)->postJson("/pos/bills/{$bill->id}/pay", ['payment_method' => 'qris', 'paid_amount' => 0])->assertOk();
+        auth()->logout();
+
+        $res = $this->getJson("/order/{$table->qr_token}/status")->assertOk()->assertJsonPath('order.paid', true);
+        $this->assertStringNotContainsString('Tamu Lama', $res->getContent());
+        $this->assertStringNotContainsString('rahasia', $res->getContent());
+    }
+
+    public function test_old_tickets_can_no_longer_change_status(): void
+    {
+        $bill = $this->waiterBill();
+        $detail = $bill->details()->where('station', 'kitchen')->firstOrFail();
+        Transaction::whereKey($bill->id)->update(['created_at' => now()->subDays(2)]);
+
+        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+            ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
+    }
 }

@@ -55,8 +55,8 @@ class PosController extends Controller
             $query->where('app_category_id', $request->category_id);
         }
 
-        // Cost price (HPP) is for owner/admin reports, not the cashier screen.
-        $products = $query->take(30)->get()->makeHidden(['purchase_price']);
+        // purchase_price (HPP) is hidden on the model, so it never reaches the cashier.
+        $products = $query->take(30)->get();
 
         return response()->json([
             'success' => true,

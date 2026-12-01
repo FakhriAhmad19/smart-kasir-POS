@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -54,10 +53,7 @@ class ProfileController extends Controller
 
         if ($passwordChanged) {
             // Sign out every other device that still has the old session.
-            DB::table(config('session.table'))
-                ->where('user_id', $user->id)
-                ->where('id', '!=', $request->session()->getId())
-                ->delete();
+            $user->revokeSessions($request->session()->getId());
         }
 
         return redirect()->route('profile.edit')->with('success', 'Profil Anda berhasil diperbarui.');

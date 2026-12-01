@@ -43,6 +43,7 @@ class TicketController extends Controller
         abort_unless(
             $detail->station === $station
                 && $detail->quantity > 0 // removed lines stay cancelled
+                && $detail->transaction->created_at->gte(now()->subDay()) // same window as the board
                 && in_array($detail->transaction?->status, [Transaction::STATUS_OPEN, Transaction::STATUS_PAID], true),
             404
         );

@@ -45,7 +45,8 @@ Route::middleware(['auth'])->group(function () {
 
     // My Profile (available to every authenticated user)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update')
+        ->middleware('throttle:10,1'); // limits guessing the current password from an open session
 
     // POS Cashier Interface (require open shift for main actions)
     Route::middleware('can:process-transaction')->group(function () {

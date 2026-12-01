@@ -71,6 +71,9 @@ class OrderService
 
                 if ($payment !== null) {
                     $this->settle($trx, $payment, $userId);
+                } else {
+                    // An open bill shows tax/service right away, the same as after follow-up orders.
+                    $this->recalculate($trx);
                 }
 
                 return $trx;
@@ -312,7 +315,8 @@ class OrderService
                 throw new OrderException("Menu '{$label}' sedang tidak tersedia. Hapus dari pesanan lalu coba lagi.");
             }
             if ($product->stock < $qty) {
-                throw new OrderException("Stok produk '{$product->name}' tidak mencukupi (Tersedia: {$product->stock}, Diminta: {$qty}).");
+                // No exact stock count: this message also reaches guests on the QR page.
+                throw new OrderException("Stok '{$product->name}' tidak mencukupi untuk jumlah yang diminta. Kurangi jumlahnya atau pilih menu lain.");
             }
 
             // Price modifiers from master data, never from the client.
@@ -455,6 +459,7 @@ class OrderService
             'table_name' => $bill->table_name,
             'customer_name' => $bill->customer_name,
             'queue_number' => $bill->queue_number,
+            'notes' => $bill->notes, // the kitchen/bar card of the paid part keeps the order note
             'total_amount' => 0,
             'discount_amount' => 0,
             'tax_amount' => 0,
@@ -546,7 +551,7 @@ class OrderService
         // to this product (rejects stale or crafted ids).
         $validIds = $groups->flatMap(fn ($g) => $g->activeOptions->pluck('id'))->all();
         if (array_diff($optionIds, $validIds)) {
-            throw new OrderException("Pilihan modifier untuk {$product->name} sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.");
+            throw new OrderException("Pilihan varian untuk {$product->name} sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.");
         }
 
         $snapshot = [];

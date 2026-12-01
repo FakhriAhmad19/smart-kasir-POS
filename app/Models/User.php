@@ -58,4 +58,18 @@ class User extends Authenticatable
             default => route('profile.edit'),
         };
     }
+
+    /**
+     * Sign this user out everywhere (database sessions and "remember me"),
+     * optionally keeping one session, e.g. the one changing its own password.
+     */
+    public function revokeSessions(?string $exceptSessionId = null): void
+    {
+        \Illuminate\Support\Facades\DB::table(config('session.table'))
+            ->where('user_id', $this->id)
+            ->when($exceptSessionId, fn ($q) => $q->where('id', '!=', $exceptSessionId))
+            ->delete();
+
+        $this->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->saveQuietly();
+    }
 }

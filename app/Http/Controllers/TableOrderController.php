@@ -132,6 +132,10 @@ class TableOrderController extends Controller
         $summary = $bill ? $this->billSummary($bill) : null;
         if ($summary) {
             unset($summary['invoice_number'], $summary['source']);
+            if ($summary['paid']) {
+                // A paid bill may belong to the previous guest at this table.
+                unset($summary['customer_name'], $summary['notes']);
+            }
         }
 
         return response()->json(['success' => true, 'table' => $table->name, 'order' => $summary]);
@@ -228,6 +232,15 @@ class TableOrderController extends Controller
 
     private function tableForToken(string $token): CafeTable
     {
-        return CafeTable::where('qr_token', $token)->where('is_active', true)->firstOrFail();
+        $table = CafeTable::where('qr_token', $token)->where('is_active', true)->first();
+
+        // The column collation is case/space-insensitive, so require an exact
+        // match: otherwise "ABC", "abc" and "abc " would all open the same table
+        // while each getting a fresh rate-limit bucket.
+        if (! $table || ! hash_equals((string) $table->qr_token, $token)) {
+            abort(404, 'QR meja tidak dikenali atau meja sedang tidak dipakai. Scan ulang QR di meja Anda atau panggil waiter.');
+        }
+
+        return $table;
     }
 }

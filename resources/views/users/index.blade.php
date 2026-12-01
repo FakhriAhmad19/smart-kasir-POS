@@ -220,7 +220,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: 'Validasi Gagal',
-                    html: `{!! implode('<br>', $errors->all()) !!}`,
+                    html: @json(collect($errors->all())->map(fn ($m) => e($m))->implode('<br>')),
                     confirmButtonColor: '#1d4ed8',
                     confirmButtonText: 'OK',
                 });

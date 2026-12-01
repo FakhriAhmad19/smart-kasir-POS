@@ -75,16 +75,35 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         Fortify::authenticateUsing(function (Request $request) {
-            $user = User::where('email', $request->email)->first();
+            $email = (string) $request->input(Fortify::username());
+            // Failed attempts are counted per account (normalised email), on top
+            // of Fortify's per email+IP limit, so rotating or spoofed client IPs
+            // cannot brute-force one account. Successful logins do not count.
+            $failKey = 'login-failed:' . Str::lower(Str::transliterate($email));
+            if (RateLimiter::tooManyAttempts($failKey, 10)) {
+                throw ValidationException::withMessages([
+                    Fortify::username() => 'Terlalu banyak percobaan masuk yang gagal untuk akun ini. Coba lagi dalam ' . RateLimiter::availableIn($failKey) . ' detik.',
+                ]);
+            }
 
-            if ($user && Hash::check($request->password, $user->password)) {
+            $user = User::where('email', $email)->first();
+            // The email column collation ignores accents ("témp" = "temp"); require the exact address.
+            if ($user && Str::lower($user->email) !== Str::lower($email)) {
+                $user = null;
+            }
+
+            if ($user && Hash::check((string) $request->password, $user->password)) {
                 if (!$user->is_active) {
                     throw ValidationException::withMessages([
                         Fortify::username() => __('Akun Anda tidak aktif. Silakan hubungi Owner/Admin.'),
                     ]);
                 }
+                RateLimiter::clear($failKey);
+
                 return $user;
             }
+
+            RateLimiter::hit($failKey, 300);
 
             return null;
         });
@@ -94,13 +113,10 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $throttleKey = Str::transliterate(Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip());
 
-            // Also per email alone, so spoofed client IPs cannot reset the count.
-            return [
-                Limit::perMinute(5)->by($throttleKey),
-                Limit::perMinute(10)->by('email:' . Str::lower((string) $request->input(Fortify::username()))),
-            ];
+            // Per-account failed attempts are limited in authenticateUsing above.
+            return Limit::perMinute(5)->by($throttleKey);
         });
 
         RateLimiter::for('two-factor', function (Request $request) {

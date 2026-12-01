@@ -121,3 +121,60 @@ Belum ditangani:
 - **Panel progres tamu** belum menampilkan total dan catatan item.
 - **Kartu tiket split bill** masih tampil terpisah.
 - **Data uji `TES-STAF-` lunas (Rp819.000)** masih ada di shift kasir.
+
+---
+
+# Putaran 2 — verifikasi perbaikan (commit ce413ab)
+
+| Tes | Putaran | Hasil |
+|---|---|---|
+| Keamanan | 3 dari 10* | 918/960 eksekusi lulus (320 kasus × 3). Putaran 2 dan 3 identik: 12 kegagalan yang sama = temuan nyata. |
+| Pelanggan (QR) | 10 | 120/120 cek lulus |
+| Staf (waiter, bar, kitchen, kasir) | 12 + edge | 431/449 cek. Semua cek alur lulus; 12 kegagalan cek HPP dan 2 dari gangguan stok oleh agent lain. |
+| PHPUnit | 10 | 120/120, tidak ada tes flaky |
+
+\* Agent keamanan kembali tertahan menunggu proses latarnya dan dihentikan setelah 3 putaran.
+
+**Perbaikan putaran 1 yang terverifikasi tertutup:**
+- #3 catatan pesanan
+- #4 diskon dan PIN (tidak bisa dilewati lewat split, nilai negatif/string/array, maupun QRIS)
+- #5 user nonaktif
+- #7 race pesanan pertama
+- #8 status item qty 0
+- #9 input array
+- #13 profil
+- #14 invoice dan bahasa untuk tamu
+- reset password dimatikan
+
+**Masih sebagian:** #2/#6 throttle QR, #11 header di halaman 404, dan #12 limit login. Ketiganya ditutup di perbaikan putaran 2 di bawah.
+
+## Temuan putaran 2 dan perbaikannya
+
+| Temuan | Keparahan | Perbaikan |
+|---|---|---|
+| HPP (`purchase_price`) masih terkirim di detail bill, bayar, hapus item, dan batal bill | Sedang | `purchase_price` disembunyikan dari JSON di model `TransactionDetail` dan `Product` |
+| A. Limit QR bisa dilewati dengan variasi huruf besar/kecil atau spasi di token (collation tidak membedakan) | Sedang | Token wajib sama persis (`hash_equals`). Variasi token langsung 404 tanpa memproses pesanan. |
+| B. Limit login per email bisa dilewati dengan variasi aksen | Sedang | Email wajib sama persis. Ada batas 10 login **gagal** per akun per 5 menit dengan kunci email ternormalisasi, sehingga IP palsu tidak membantu. |
+| C. Owner mengganti kata sandi staf, tetapi sesi staf tetap aktif | Sedang | `User::revokeSessions()` menghapus sesi database dan mengganti `remember_token` saat kata sandi diganti atau akun dinonaktifkan |
+| D. Login yang berhasil ikut menghabiskan limit per email | Rendah | Kini hanya login gagal yang dihitung |
+| E. Pesan stok membocorkan jumlah stok ke tamu | Rendah | Pesan kini tanpa angka stok |
+| F. HTML tidak di-escape | Rendah | Swal "… sudah punya bill" di layar kasir memakai `titleText`. Pesan error di Profil dan Tim & Akses di-escape lalu dikirim sebagai JSON. |
+| G. Halaman 404 tanpa header keamanan; status QR menampilkan nama dan catatan tamu sebelumnya; status tiket lama masih bisa diubah; tebakan kata sandi lama di Profil tanpa batas | Rendah/Info | Header kini global (termasuk 404). Bill lunas di status tanpa nama dan catatan. Status tiket hanya bisa diubah untuk pesanan ≤24 jam. Simpan Profil dibatasi 10/menit. |
+| Pesan 419 "CSRF token mismatch.", 404 dengan nama model, dan validasi berbahasa Inggris (mis. diskon negatif) | Rendah | Bahasa default `id` dengan `lang/id/validation.php`. Pesan JSON 401/403/404/419/429 berbahasa Indonesia, plus halaman error 403/404/419/429/500/503 berbahasa Indonesia. |
+| Catatan pesanan tidak ikut ke bill hasil split | Rendah | Bagian split membawa `notes` dari bill asal |
+| Bill pertama belum menghitung pajak dan service sampai ada pesanan susulan | Info | Bill open langsung dihitung ulang setelah dibuat |
+| Kata "modifier" di pesan untuk tamu | Rendah | Diganti "varian" |
+
+Tes otomatis kini **132 tes**, semuanya lulus (dijalankan 3× berturut-turut), termasuk 12 tes regresi baru di `tests/Feature/SecurityFixesTest.php`.
+
+**Data uji yang tersisa setelah putaran 2:**
+- **Transaksi lunas di shift kasir:** 15 transaksi `TES2-STAF-` senilai Rp964.000, ditambah 12 transaksi `TES-STAF-` senilai Rp819.000 dari putaran 1.
+- **User sementara nonaktif:** `sec2-temp@example.com` (id 7, peran kasir).
+- **Bill dibatalkan:** 3 bill `SEC2-` dan 2 bill `TES2-STAF-`.
+
+**Belum ditangani:**
+- **Konfirmasi waiter untuk pesanan QR pertama** (#6, perlu keputusan alur).
+- **Nama pemesan kedua di meja yang sama** belum dicatat.
+- **Kartu tiket split** masih tampil terpisah.
+- **Stok di menu tamu** masih dikirim sebagai angka. Dipakai untuk menandai "Habis".
+- **`/simulasi`** terbuka tanpa login di lingkungan lokal (sesuai desain, tidak aktif di produksi).

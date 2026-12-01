@@ -11,6 +11,9 @@ class TransactionDetail extends Model
 
     protected $table = 'app_transaction_details';
 
+    /** Cost price (HPP) is for owner/admin reports only; never serialise it to the cashier or guests. */
+    protected $hidden = ['purchase_price'];
+
     protected $fillable = [
         'app_transaction_id',
         'app_product_id',

@@ -36,6 +36,9 @@ class Product extends Model
         'is_raw_material' => 'boolean',
     ];
 
+    /** Cost price (HPP) is for owner/admin reports only; never serialise it to the cashier or guests. */
+    protected $hidden = ['purchase_price'];
+
     protected $appends = ['image_url'];
 
     /**

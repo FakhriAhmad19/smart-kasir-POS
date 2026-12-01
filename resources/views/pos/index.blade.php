@@ -1275,7 +1275,7 @@
                 if (existing) {
                     const answer = await Swal.fire({
                         icon: 'question',
-                        title: existing.table_name + ' sudah punya bill',
+                        titleText: existing.table_name + ' sudah punya bill',
                         text: 'Tambahkan pesanan ini ke bill ' + existing.invoice_number + '?',
                         showCancelButton: true,
                         confirmButtonText: 'Ya, tambahkan',
