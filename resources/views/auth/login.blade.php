@@ -78,32 +78,11 @@
                         Masuk <i class="bi bi-arrow-right ms-2"></i>
                     </button>
                 </form>
-
-                {{-- Demo shortcuts only on a developer machine, never on a live store. --}}
-                @if(app()->isLocal())
-                <div class="mt-4 pt-3 border-top">
-                    <small class="text-muted d-block mb-2 fw-semibold">Akun demo</small>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="demo-chip" onclick="fillCreds('owner@smartkasir.com')"><i class="bi bi-person-badge me-1"></i>Owner</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('admin@smartkasir.com')"><i class="bi bi-person-gear me-1"></i>Admin</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('kasir@smartkasir.com')"><i class="bi bi-cup-straw me-1"></i>Kasir</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('waiter@smartkasir.com')"><i class="bi bi-person-badge me-1"></i>Waiter</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('barista@smartkasir.com')"><i class="bi bi-cup-hot me-1"></i>Barista</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('kitchen@smartkasir.com')"><i class="bi bi-fire me-1"></i>Kitchen</button>
-                    </div>
-                </div>
-                @endif
             </div>
         </section>
     </div>
 
     <script>
-        @if(app()->isLocal())
-        function fillCreds(email) {
-            document.getElementById('email').value = email;
-            document.getElementById('password').value = 'password';
-        }
-        @endif
         (function () {
             const h = new Date().getHours();
             const el = document.querySelector('.js-greeting');

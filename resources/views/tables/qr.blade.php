@@ -61,5 +61,8 @@
             @endforeach
         </div>
     </div>
+    <div class="no-print">
+        @include('partials.page-guide')
+    </div>
 </body>
 </html>

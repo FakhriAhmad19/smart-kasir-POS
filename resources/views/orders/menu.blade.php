@@ -33,6 +33,8 @@
         .menu-thumb img { width: 100%; height: 100%; object-fit: cover; }
         .menu-card .qty-badge { position: absolute; top: 8px; right: 8px; }
         .cart-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--border-color); }
+        /* Keep the guide button above the fixed cart bar. */
+        .page-guide-trigger { bottom: calc(88px + env(safe-area-inset-bottom)); }
         .cart-line + .cart-line { border-top: 1px solid var(--border-color); }
         .table-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--paper); width: 100%; text-align: left; padding: 10px 12px; height: 100%; }
         .table-card.is-busy { border-color: #f59e0b; background: #fffbeb; }
@@ -601,5 +603,8 @@
         saveCart();
     });
     </script>
+    @unless($isGuest)
+        @include('partials.page-guide')
+    @endunless
 </body>
 </html>
