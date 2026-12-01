@@ -27,7 +27,7 @@ class TableOrderTest extends TestCase
     {
         $this->seed();
         $waiter = $this->demoUser('waiter@smartkasir.com');
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $table = CafeTable::firstOrFail();
         $minuman = $this->minuman();
         $makanan = $this->makanan();
@@ -48,9 +48,9 @@ class TableOrderTest extends TestCase
         $this->assertSame('dine_in', $bill->order_type);
         $this->assertNull($bill->paid_at);
 
-        $this->actingAs($owner)->get('/tickets/barista')
+        $this->actingAs($admin)->get('/tickets/barista')
             ->assertOk()->assertSee($minuman->name)->assertDontSee($makanan->name)->assertSee('Belum bayar');
-        $this->actingAs($owner)->get('/tickets/kitchen')
+        $this->actingAs($admin)->get('/tickets/kitchen')
             ->assertOk()->assertSee($makanan->name)->assertDontSee($minuman->name);
     }
 
@@ -163,12 +163,12 @@ class TableOrderTest extends TestCase
     public function test_regenerating_table_qr_invalidates_old_link(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $table = CafeTable::firstOrFail();
         $old = $table->qr_token;
 
-        $this->actingAs($owner)->get('/tables/qr')->assertOk()->assertSee('<svg', false)->assertSee($table->name);
-        $this->actingAs($owner)->post("/tables/{$table->id}/qr")->assertRedirect();
+        $this->actingAs($admin)->get('/tables/qr')->assertOk()->assertSee('<svg', false)->assertSee($table->name);
+        $this->actingAs($admin)->post("/tables/{$table->id}/qr")->assertRedirect();
 
         $this->assertNotSame($old, $table->fresh()->qr_token);
         $this->get("/order/{$old}")->assertNotFound();
@@ -246,8 +246,8 @@ class TableOrderTest extends TestCase
             ->assertJsonMissingPath('order.invoice_number');
 
         $detail = \App\Models\TransactionDetail::latest('id')->firstOrFail();
-        $owner = $this->demoUser('owner@smartkasir.com');
-        $this->actingAs($owner)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'preparing']);
+        $admin = $this->demoUser('admin@smartkasir.com');
+        $this->actingAs($admin)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'preparing']);
         auth()->logout();
         $this->getJson($url)->assertJsonPath('order.items.0.status', 'preparing');
 
@@ -260,7 +260,7 @@ class TableOrderTest extends TestCase
         $this->getJson($url)->assertJsonPath('order.paid', true);
 
         // Served and paid: the table is clear for the next guest.
-        $this->actingAs($owner)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready']);
+        $this->actingAs($admin)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready']);
         auth()->logout();
         $this->getJson($url)->assertJsonPath('order', null);
     }

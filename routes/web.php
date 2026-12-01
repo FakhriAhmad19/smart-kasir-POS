@@ -48,6 +48,11 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update')
         ->middleware('throttle:10,1'); // limits guessing the current password from an open session
 
+    // Receipts: cashiers print their own, the owner/admin open them from reports.
+    // Access is checked per transaction in PosController::authorizeReceipt().
+    Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
+    Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
+
     // POS Cashier Interface (require open shift for main actions)
     Route::middleware('can:process-transaction')->group(function () {
         Route::get('/pos', [PosController::class, 'index'])->name('pos.index')
@@ -56,8 +61,6 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('ensure.shift.open');
         Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')
             ->middleware('ensure.shift.open');
-        Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
-        Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
         Route::get('/pos/stocks', [PosController::class, 'stocks'])->name('pos.stocks');
 
         // Open bills (bayar nanti)

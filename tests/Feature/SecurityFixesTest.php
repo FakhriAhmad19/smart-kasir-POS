@@ -76,7 +76,7 @@ class SecurityFixesTest extends TestCase
 
         $bill = Transaction::open()->firstOrFail();
         $this->assertSame("Datang 4 orang\nAlergi kacang", $bill->notes);
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get('/tickets/kitchen')
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))->get('/tickets/kitchen')
             ->assertSee('Catatan pesanan')->assertSee('Alergi kacang');
     }
 
@@ -120,7 +120,7 @@ class SecurityFixesTest extends TestCase
         $detail = TransactionDetail::latest('id')->firstOrFail();
         $detail->update(['quantity' => 0, 'voided_quantity' => 1]);
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
         $this->assertSame('pending', $detail->fresh()->ticket_status);
     }
@@ -328,7 +328,7 @@ class SecurityFixesTest extends TestCase
         $detail = $bill->details()->where('station', 'kitchen')->firstOrFail();
         Transaction::whereKey($bill->id)->update(['created_at' => now()->subDays(2)]);
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
     }
 }

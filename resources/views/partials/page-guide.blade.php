@@ -7,8 +7,11 @@
         'tips' => [],
     ];
 
-    if (request()->routeIs('dashboard')) {
-        $guide = ['title' => 'Panduan Beranda', 'intro' => 'Beranda merangkum kondisi operasional kafe hari ini.', 'steps' => ['Periksa omzet, transaksi, dan laba hari ini.', 'Lihat peringatan stok menipis lalu lakukan restock bila diperlukan.', 'Gunakan pintasan Buka Kasir atau menu laporan untuk tindakan lanjutan.'], 'tips' => ['Angka penjualan hanya menghitung transaksi yang sudah dibayar.']];
+    if (request()->routeIs('dashboard') && ! auth()->user()?->can('process-transaction')) {
+        // Owner: monitoring only, no cashier or stock actions.
+        $guide = ['title' => 'Panduan Beranda', 'intro' => 'Beranda merangkum kondisi kafe hari ini untuk dipantau.', 'steps' => ['Periksa omzet, transaksi, laba, serta penerimaan tunai dan QRIS hari ini.', 'Pantau peringatan stok menipis lalu ingatkan Admin untuk restock.', 'Buka Laporan Penjualan atau Rekonsiliasi Kasir untuk rincian dan selisih kas.'], 'tips' => ['Angka penjualan hanya menghitung transaksi yang sudah dibayar. Operasional harian (kasir, menu, stok) dikerjakan Admin dan staf.']];
+    } elseif (request()->routeIs('dashboard')) {
+        $guide =['title' => 'Panduan Beranda', 'intro' => 'Beranda merangkum kondisi operasional kafe hari ini.', 'steps' => ['Periksa omzet, transaksi, dan laba hari ini.', 'Lihat peringatan stok menipis lalu lakukan restock bila diperlukan.', 'Gunakan pintasan Buka Kasir atau menu laporan untuk tindakan lanjutan.'], 'tips' => ['Angka penjualan hanya menghitung transaksi yang sudah dibayar.']];
     } elseif (request()->routeIs('pos.*')) {
         $guide = ['title' => 'Panduan Kasir', 'intro' => 'Gunakan POS untuk menerima pesanan, pembayaran, dan open bill.', 'steps' => ['Pilih tipe pesanan: Dine-in, Take Away, atau Online.', 'Klik menu, pilih varian/modifier, lalu tambahkan catatan item bila perlu.', 'Isi diskon dan pembayaran, lalu pilih Bayar Sekarang atau Bayar Nanti.', 'Cetak struk setelah transaksi berhasil.'], 'tips' => ['Dine-in wajib memilih meja. Open bill dapat ditambah pesanan susulan dan dibayar dengan split bill.']];
     } elseif (request()->routeIs('waiter.*')) {

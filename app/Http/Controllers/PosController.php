@@ -355,6 +355,9 @@ class PosController extends Controller
         // Prevent IDOR: only the cashier who owns the transaction, or a user
         // allowed to view financial reports (owner/admin), may view the receipt.
         // Open bills can be printed by any cashier (shared tables).
+        $user = auth()->user();
+        abort_unless($user->canAny(['process-transaction', 'view-financial-reports']), 403);
+
         if (! $transaction->isOpen()
             && $transaction->app_user_id !== auth()->id()
             && $transaction->opened_by !== auth()->id()

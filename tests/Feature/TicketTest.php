@@ -15,7 +15,7 @@ class TicketTest extends TestCase
     {
         $this->seed();
         $kasir = $this->demoUser('kasir@smartkasir.com');
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $this->openShiftFor($kasir);
         $product = Product::first();
         $product->update(['station' => 'kitchen']);
@@ -27,10 +27,10 @@ class TicketTest extends TestCase
         ])->assertOk();
 
         $detail = TransactionDetail::latest('id')->firstOrFail();
-        $this->actingAs($owner)->get('/tickets/kitchen')->assertOk()->assertSee($product->name);
-        $this->actingAs($owner)->get('/tickets/barista')->assertOk()->assertDontSee($product->name);
+        $this->actingAs($admin)->get('/tickets/kitchen')->assertOk()->assertSee($product->name);
+        $this->actingAs($admin)->get('/tickets/barista')->assertOk()->assertDontSee($product->name);
 
-        $this->actingAs($owner)->patch("/tickets/kitchen/{$detail->id}/status", [
+        $this->actingAs($admin)->patch("/tickets/kitchen/{$detail->id}/status", [
             'ticket_status' => 'preparing',
         ])->assertRedirect();
 
@@ -41,7 +41,7 @@ class TicketTest extends TestCase
     {
         $this->seed();
         $kasir = $this->demoUser('kasir@smartkasir.com');
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $this->openShiftFor($kasir);
 
         $minuman = Product::whereHas('category', fn ($q) => $q->where('slug', 'minuman'))->firstOrFail();
@@ -59,11 +59,11 @@ class TicketTest extends TestCase
             'paid_amount' => $total,
         ])->assertOk();
 
-        $this->actingAs($owner)->get('/tickets/barista')
+        $this->actingAs($admin)->get('/tickets/barista')
             ->assertOk()
             ->assertSee($minuman->name)
             ->assertDontSee($makanan->name);
-        $this->actingAs($owner)->get('/tickets/kitchen')
+        $this->actingAs($admin)->get('/tickets/kitchen')
             ->assertOk()
             ->assertSee($makanan->name)
             ->assertDontSee($minuman->name);

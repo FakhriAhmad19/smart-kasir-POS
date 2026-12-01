@@ -46,7 +46,17 @@ class RolePermissionSeeder extends Seeder
         $waiterRole = Role::findOrCreate('waiter', 'web');
 
         // Assign permissions
-        $ownerRole->syncPermissions($permissions);
+        // The owner only monitors: dashboard, reports/reconciliation (with void &
+        // refund approval), staff accounts and store settings. Day-to-day
+        // operations (cashier, orders, tickets, shifts, menu, stock, expenses)
+        // belong to admin and staff.
+        $ownerRole->syncPermissions([
+            'view-dashboard',
+            'view-financial-reports',
+            'manage-refunds',
+            'manage-users',
+            'manage-settings',
+        ]);
         $adminRole->syncPermissions([
             'process-transaction',
             'manage-products',
@@ -65,9 +75,7 @@ class RolePermissionSeeder extends Seeder
         ]);
         $baristaRole->syncPermissions(['view-barista-tickets']);
         $kitchenRole->syncPermissions(['view-kitchen-tickets']);
-        $ownerRole->givePermissionTo(['view-barista-tickets', 'view-kitchen-tickets']);
         $adminRole->givePermissionTo(['view-barista-tickets', 'view-kitchen-tickets']);
-        $ownerRole->givePermissionTo('manage-refunds');
         $adminRole->givePermissionTo('manage-refunds');
         // Waiters only take table orders; payment stays with the cashier.
         $waiterRole->syncPermissions(['take-orders']);

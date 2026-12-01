@@ -71,7 +71,7 @@ class BillCorrectionTest extends TestCase
         $expected = (float) $this->makanan->selling_price + (float) $this->minuman->selling_price;
         $this->assertEqualsWithDelta($expected, (float) $bill->fresh()->total_amount, 0.01);
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get('/tickets/kitchen')
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))->get('/tickets/kitchen')
             ->assertOk()->assertSee('−2 dibatalkan');
     }
 
@@ -85,7 +85,7 @@ class BillCorrectionTest extends TestCase
         $this->actingAs($this->kasir)->getJson("/pos/bills/{$bill->id}")
             ->assertOk()->assertJsonCount(1, 'bill.details');
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get('/tickets/barista')
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))->get('/tickets/barista')
             ->assertOk()->assertSee($this->minuman->name)->assertSee('Dibatalkan');
     }
 
@@ -160,11 +160,11 @@ class BillCorrectionTest extends TestCase
         $this->actingAs($this->kasir)->postJson("/pos/bills/{$bill->id}/cancel", ['reason' => 'Tamu pergi', 'supervisor_pin' => '2468'])
             ->assertOk();
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get('/tickets/kitchen')
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))->get('/tickets/kitchen')
             ->assertOk()->assertSee('DIBATALKAN')->assertSee('Tamu pergi');
 
         $detail = $bill->details->first();
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'preparing'])
             ->assertNotFound();
     }
