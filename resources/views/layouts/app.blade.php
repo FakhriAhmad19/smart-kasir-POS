@@ -222,7 +222,9 @@
             </header>
 
             <!-- Main Page Content -->
-            <main class="p-3 p-md-4 flex-grow-1 overflow-auto">
+            {{-- Extra bottom space so the floating "Panduan" button never covers
+                 the last row or the pagination buttons. --}}
+            <main class="px-3 px-md-4 pt-3 pt-md-4 flex-grow-1 overflow-auto" style="padding-bottom: 5.5rem;">
                 {{ $slot }}
             </main>
         </div>

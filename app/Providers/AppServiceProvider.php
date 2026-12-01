@@ -5,6 +5,7 @@ namespace App\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
             && ! in_array(request()->getHost(), ['127.0.0.1', '::1'], true)) {
             app(Vite::class)->useHotFile(storage_path('framework/vite-tunnel-hot'));
         }
+
+        // The UI is Bootstrap; the default Tailwind pagination markup renders as
+        // unstyled, page-sized arrow icons under the tables.
+        Paginator::useBootstrapFive();
 
         $this->configureGuestRateLimits();
     }
