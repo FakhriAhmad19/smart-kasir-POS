@@ -51,7 +51,7 @@ class MenuCatalog
     {
         return [
             'items' => 'required|array|min:1',
-            'items.*.id' => 'required|exists:app_products,id',
+            'items.*.id' => 'required|integer|exists:app_products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.modifier_option_ids' => 'nullable|array|max:50',
             'items.*.modifier_option_ids.*' => 'integer',

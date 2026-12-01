@@ -42,6 +42,7 @@ class TicketController extends Controller
         $detail->load('transaction');
         abort_unless(
             $detail->station === $station
+                && $detail->quantity > 0 // removed lines stay cancelled
                 && in_array($detail->transaction?->status, [Transaction::STATUS_OPEN, Transaction::STATUS_PAID], true),
             404
         );

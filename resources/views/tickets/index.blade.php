@@ -35,6 +35,9 @@
                         <div class="fw-bold mb-2">
                             @if($ticket->table_name)<i class="bi bi-grid-3x3-gap me-1"></i>{{ $ticket->table_name }}@if($ticket->customer_name) · @endif @endif{{ $ticket->customer_name ?: ($ticket->table_name ? '' : 'Pelanggan') }}
                         </div>
+                        @if($ticket->notes)
+                            <div class="alert alert-warning py-1 px-2 small mb-2"><i class="bi bi-chat-left-text me-1"></i><b>Catatan pesanan:</b> {!! nl2br(e($ticket->notes)) !!}</div>
+                        @endif
                         @if($ticketCancelled && $ticket->cancel_reason)
                             <div class="alert alert-danger py-1 px-2 small mb-2">Jangan dibuat. Alasan: {{ $ticket->cancel_reason }}</div>
                         @endif

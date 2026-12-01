@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\OrderException;
+use App\Exceptions\SupervisorPinRequired;
 use App\Models\CafeTable;
 use App\Models\Product;
 use App\Models\Shift;
@@ -19,6 +20,9 @@ use Illuminate\Support\Facades\DB;
  */
 class OrderService
 {
+    /** Discounts above this share of the bill need the supervisor PIN. */
+    public const DISCOUNT_WITHOUT_PIN = 0.10;
+
     private const MAX_INVOICE_ATTEMPTS = 5;
 
     /**
@@ -82,24 +86,37 @@ class OrderService
      */
     public function placeTableOrder(CafeTable $table, array $items, ?string $customerName, ?int $userId, string $source, ?string $notes = null): Transaction
     {
-        $existing = Transaction::open()->where('app_table_id', $table->id)->first();
+        return DB::transaction(function () use ($table, $items, $customerName, $userId, $source, $notes) {
+            // Lock the table first so two first orders arriving together are
+            // merged into one bill instead of the second being rejected.
+            CafeTable::whereKey($table->id)->lockForUpdate()->first();
+            $existing = Transaction::open()->where('app_table_id', $table->id)->first();
 
-        if ($existing) {
+            if (! $existing) {
+                return $this->create($items, [
+                    'order_type' => 'dine_in',
+                    'online_platform' => null,
+                    'app_table_id' => $table->id,
+                    'table_name' => $table->name,
+                    'customer_name' => $customerName,
+                ], null, $userId, $notes, $source);
+            }
+
             $bill = $this->addItems($existing, $items);
+            $changes = [];
             if ($customerName && ! $bill->customer_name) {
-                $bill->update(['customer_name' => $customerName]);
+                $changes['customer_name'] = $customerName;
+            }
+            if ($notes) {
+                // Follow-up orders keep their note (e.g. an allergy) instead of dropping it.
+                $changes['notes'] = trim(($bill->notes ? $bill->notes . "\n" : '') . $notes);
+            }
+            if ($changes) {
+                $bill->update($changes);
             }
 
             return $bill;
-        }
-
-        return $this->create($items, [
-            'order_type' => 'dine_in',
-            'online_platform' => null,
-            'app_table_id' => $table->id,
-            'table_name' => $table->name,
-            'customer_name' => $customerName,
-        ], null, $userId, $notes, $source);
+        });
     }
 
     /** Append more items to an open bill. */
@@ -291,8 +308,8 @@ class OrderService
             $qty = (int) $item['quantity'];
 
             if (! $product || ! $product->is_active || $product->is_raw_material) {
-                $label = $item['name'] ?? ('ID ' . $item['id']);
-                throw new OrderException("Produk '{$label}' tidak ditemukan atau non-aktif.");
+                $label = $product->name ?? ($item['name'] ?? 'yang dipilih');
+                throw new OrderException("Menu '{$label}' sedang tidak tersedia. Hapus dari pesanan lalu coba lagi.");
             }
             if ($product->stock < $qty) {
                 throw new OrderException("Stok produk '{$product->name}' tidak mencukupi (Tersedia: {$product->stock}, Diminta: {$qty}).");
@@ -350,7 +367,13 @@ class OrderService
     {
         $this->recalculate($trx);
         $total = (float) $trx->total_amount;
-        $discount = min((float) ($payment['discount'] ?? 0), $total);
+        $discount = (float) ($payment['discount'] ?? 0);
+        if ($discount > $total) {
+            throw new OrderException('Diskon (Rp' . number_format($discount, 0, ',', '.') . ') melebihi total belanja (Rp' . number_format($total, 0, ',', '.') . ').');
+        }
+        if ($discount > $total * self::DISCOUNT_WITHOUT_PIN && empty($payment['supervisor_approved'])) {
+            throw new SupervisorPinRequired('Diskon di atas ' . (self::DISCOUNT_WITHOUT_PIN * 100) . '% dari total memerlukan PIN supervisor.');
+        }
         $pricing = $this->calculateCharges($total, $discount);
         $final = $pricing['final'];
 
@@ -523,7 +546,7 @@ class OrderService
         // to this product (rejects stale or crafted ids).
         $validIds = $groups->flatMap(fn ($g) => $g->activeOptions->pluck('id'))->all();
         if (array_diff($optionIds, $validIds)) {
-            throw new OrderException("Pilihan modifier untuk {$product->name} sudah tidak tersedia. Muat ulang halaman kasir.");
+            throw new OrderException("Pilihan modifier untuk {$product->name} sudah tidak tersedia. Muat ulang halaman lalu pilih lagi.");
         }
 
         $snapshot = [];

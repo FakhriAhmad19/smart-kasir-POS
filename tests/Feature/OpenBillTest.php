@@ -137,7 +137,9 @@ class OpenBillTest extends TestCase
         $admin = $this->demoUser('admin@smartkasir.com');
         $adminShift = $this->openShiftFor($admin);
 
-        $response = $this->pay($bill, ['discount_amount' => 2000, 'paid_amount' => 20000], $admin)->assertOk();
+        // 2.000 of 12.000 is above the 10% cashier limit, so it carries the supervisor PIN.
+        Setting::set('supervisor_pin_hash', Hash::make('2468'));
+        $response = $this->pay($bill, ['discount_amount' => 2000, 'paid_amount' => 20000, 'supervisor_pin' => '2468'], $admin)->assertOk();
         $this->assertStringContainsString('Kembali', $response->json('receipt_html'));
 
         $bill->refresh();

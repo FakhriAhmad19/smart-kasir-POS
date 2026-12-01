@@ -34,6 +34,17 @@
         .menu-card .qty-badge { position: absolute; top: 8px; right: 8px; }
         .cart-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--border-color); }
         .cart-line + .cart-line { border-top: 1px solid var(--border-color); }
+        .table-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--paper); width: 100%; text-align: left; padding: 10px 12px; height: 100%; }
+        .table-card.is-busy { border-color: #f59e0b; background: #fffbeb; }
+        .table-card.is-selected { outline: 3px solid var(--brand-500); outline-offset: 1px; }
+        .table-card .t-name { font-weight: 700; }
+        .t-progress { height: 4px; border-radius: 4px; background: var(--surface-200); overflow: hidden; }
+        .t-progress > span { display: block; height: 100%; background: var(--brand-success); }
+        .item-status { font-size: .7rem; }
+        .prog-steps { display: flex; gap: 4px; }
+        .prog-steps span { flex: 1; height: 6px; border-radius: 6px; background: var(--surface-200); }
+        .prog-steps span.on { background: var(--brand-success); }
+        .prog-steps span.half { background: #f59e0b; }
     </style>
 </head>
 <body class="order-body">
@@ -51,16 +62,9 @@
             </div>
             @unless($isGuest)
                 <div class="d-flex align-items-center gap-2">
-                    <select id="tableSelect" class="form-select form-select-sm" aria-label="Pilih meja">
-                        <option value="">Pilih meja…</option>
-                        @foreach($tables->groupBy(fn ($t) => $t->area ?: 'Lainnya') as $area => $areaTables)
-                            <optgroup label="{{ $area }}">
-                                @foreach($areaTables as $table)
-                                    <option value="{{ $table->id }}">{{ $table->name }}{{ in_array($table->id, $occupied) ? ' • terisi' : '' }}</option>
-                                @endforeach
-                            </optgroup>
-                        @endforeach
-                    </select>
+                    <button type="button" id="tableBtn" class="btn btn-sm btn-light fw-semibold text-nowrap" aria-label="Pilih meja">
+                        <i class="bi bi-grid-3x3-gap me-1"></i><span id="tableBtnLabel">Pilih meja</span> <i class="bi bi-chevron-down small"></i>
+                    </button>
                     @if(auth()->user()->can('view-dashboard'))
                         <a href="{{ route('dashboard') }}" class="btn btn-sm btn-outline-light" title="Kembali ke dashboard"><i class="bi bi-house"></i></a>
                     @else
@@ -76,7 +80,23 @@
             <div class="alert alert-light border small mb-3">
                 <i class="bi bi-info-circle me-1"></i>Pilih menu lalu tekan <b>Konfirmasi Pesanan</b>. Pesanan langsung dibuat oleh dapur &amp; bar, pembayaran dilakukan di kasir.
             </div>
+            <section id="orderProgress" class="card border-0 shadow-sm mb-3 d-none" aria-live="polite">
+                <div class="card-body p-3" id="orderProgressBody"></div>
+            </section>
         @endif
+
+        @unless($isGuest)
+            <section id="tableMap" class="mb-3">
+                <div class="d-flex justify-content-between align-items-baseline mb-2">
+                    <h6 class="fw-bold mb-0">Pilih meja</h6>
+                    <small class="text-muted" id="tableSummary"></small>
+                </div>
+                <div id="tableMapBody"></div>
+            </section>
+            <section id="tableInfo" class="card border-0 shadow-sm mb-3 d-none">
+                <div class="card-body p-3" id="tableInfoBody"></div>
+            </section>
+        @endunless
 
         <input type="search" id="searchInput" class="form-control mb-2" placeholder="Cari menu…" autocomplete="off">
         <div class="cat-chips d-flex gap-2 mb-3" id="catChips">
@@ -290,7 +310,7 @@
                 cart.push({ key, id: product.id, name: product.name, optionIds, options, notes, unit, quantity });
             }
             saveCart();
-            Swal.fire({ toast: true, position: 'top', icon: 'success', title: `${product.name} ditambahkan`, timer: 1000, showConfirmButton: false });
+            Swal.fire({ toast: true, position: 'top', icon: 'success', titleText: `${product.name} ditambahkan`, timer: 1000, showConfirmButton: false });
         }
 
         function saveCart() {
@@ -343,11 +363,170 @@
             if (!cart.length) Modal.getOrCreateInstance(document.getElementById('cartModal')).hide();
         });
 
-        const tableSelect = document.getElementById('tableSelect');
+        // ---- Order progress (guest only) ----------------------------------
+        const statusUrl = @json($isGuest ? route('table-order.status', $fixedTable->qr_token) : null);
+        const GUEST_STATUS = {
+            pending: ['Menunggu', 'bg-secondary', 'bi-hourglass-split'],
+            preparing: ['Sedang dibuat', 'bg-warning text-dark', 'bi-fire'],
+            ready: ['Siap diantar', 'bg-success', 'bi-check-circle'],
+        };
+
+        function renderProgress(order) {
+            const box = document.getElementById('orderProgress');
+            if (!box) return;
+            box.classList.toggle('d-none', !order);
+            if (!order) return;
+            const total = order.items.length;
+            const ready = order.items.filter(i => i.status === 'ready').length;
+            const cooking = order.items.filter(i => i.status === 'preparing').length;
+            const allReady = total > 0 && ready === total;
+            const headline = allReady ? 'Semua pesanan siap diantar 🎉'
+                : cooking || ready ? `${ready} dari ${total} item siap` : 'Pesanan diterima, menunggu diproses';
+            document.getElementById('orderProgressBody').innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold">Pesanan Anda${order.customer_name ? ' · ' + esc(order.customer_name) : ''}</div>
+                        <small class="text-muted">Antrean #${order.queue_number ?? '-'} · dipesan ${esc(order.opened_at)}</small>
+                    </div>
+                    <span class="badge ${order.paid ? 'bg-success' : 'bg-light text-dark border'}">${order.paid ? 'Lunas' : 'Bayar di kasir'}</span>
+                </div>
+                <div class="fw-semibold small mb-1">${headline}</div>
+                <div class="prog-steps mb-2">${order.items.map(i => `<span class="${i.status === 'ready' ? 'on' : i.status === 'preparing' ? 'half' : ''}"></span>`).join('')}</div>
+                ${order.items.map(i => {
+                    const [label, cls, icon] = GUEST_STATUS[i.status] || GUEST_STATUS.pending;
+                    return `<div class="d-flex justify-content-between align-items-start border-top py-2 gap-2">
+                        <div class="small">${i.quantity}× ${esc(i.name)}${i.options ? `<div class="text-muted">${esc(i.options)}</div>` : ''}</div>
+                        <span class="badge ${cls} item-status text-nowrap"><i class="bi ${icon} me-1"></i>${label}</span>
+                    </div>`;
+                }).join('')}
+                <small class="text-muted d-block mt-1"><i class="bi bi-arrow-repeat me-1"></i>Diperbarui otomatis</small>`;
+        }
+
+        async function refreshProgress() {
+            if (!statusUrl) return;
+            try {
+                const res = await fetch(statusUrl, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                if (res.ok) renderProgress((await res.json()).order);
+            } catch (_) { /* next poll retries */ }
+        }
+
+        if (statusUrl) {
+            refreshProgress();
+            setInterval(refreshProgress, 8000);
+        }
+
+        // ---- Table map (waiter only) -------------------------------------
+        const tablesUrl = @json($isGuest ? null : route('waiter.tables'));
+        let tables = @json($tableBoard);
+        let selectedTableId = null;
+        const STATUS = {
+            pending: ['Menunggu', 'bg-secondary'],
+            preparing: ['Dikerjakan', 'bg-warning text-dark'],
+            ready: ['Siap', 'bg-success'],
+        };
+        const selectedTable = () => tables.find(t => t.id === selectedTableId) || null;
+
+        function renderTableMap() {
+            const body = document.getElementById('tableMapBody');
+            if (!body) return;
+            const busy = tables.filter(t => t.bill).length;
+            document.getElementById('tableSummary').textContent = `${busy} terisi · ${tables.length - busy} kosong`;
+            const areas = [...new Set(tables.map(t => t.area))];
+            body.innerHTML = areas.map(area => `
+                <div class="small text-uppercase text-muted fw-bold mt-2 mb-1">${esc(area)}</div>
+                <div class="row g-2">${tables.filter(t => t.area === area).map(t => {
+                    const b = t.bill;
+                    const count = b ? b.items.reduce((a, i) => a + i.quantity, 0) : 0;
+                    const ready = b ? b.items.filter(i => i.status === 'ready').length : 0;
+                    const pct = b && b.items.length ? Math.round(ready / b.items.length * 100) : 0;
+                    return `<div class="col-6 col-md-4 col-lg-3">
+                        <button type="button" class="table-card ${b ? 'is-busy' : ''} ${t.id === selectedTableId ? 'is-selected' : ''}" data-table-id="${t.id}">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="t-name">${esc(t.name)}</span>
+                                <span class="badge ${b ? 'bg-warning text-dark' : 'bg-success'}">${b ? 'Terisi' : 'Kosong'}</span>
+                            </div>
+                            ${b ? `<div class="small text-truncate mt-1"><i class="bi bi-person me-1"></i>${esc(b.customer_name || 'Tamu')} · #${b.queue_number ?? '-'}</div>
+                                   <div class="small text-muted">${count} item · Rp${rupiah(b.total)} · sejak ${esc(b.opened_at)}</div>
+                                   <div class="t-progress mt-1" title="Siap ${ready}/${b.items.length}"><span style="width:${pct}%"></span></div>`
+                                : `<div class="small text-muted mt-1">${t.capacity ? t.capacity + ' kursi' : 'Siap dipakai'}</div>`}
+                        </button>
+                    </div>`;
+                }).join('')}</div>`).join('');
+        }
+
+        function renderTableInfo() {
+            const info = document.getElementById('tableInfo');
+            if (!info) return;
+            const t = selectedTable();
+            info.classList.toggle('d-none', !t);
+            if (!t) return;
+            const b = t.bill;
+            document.getElementById('tableInfoBody').innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <div class="fw-bold fs-5">${esc(t.name)} <span class="badge ${b ? 'bg-warning text-dark' : 'bg-success'} align-middle">${b ? 'Terisi' : 'Kosong'}</span></div>
+                        <small class="text-muted">${b ? `${esc(b.customer_name || 'Tamu')} · Antrean #${b.queue_number ?? '-'} · ${esc(b.source)} · sejak ${esc(b.opened_at)}` : 'Belum ada pesanan. Pesanan baru akan membuka bill meja ini.'}</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="changeTableBtn">Ganti meja</button>
+                </div>
+                ${b && b.notes ? `<div class="alert alert-warning py-1 px-2 small mb-2"><i class="bi bi-chat-left-text me-1"></i>${esc(b.notes).replace(/\n/g, '<br>')}</div>` : ''}
+                ${b ? `<div class="small fw-semibold mb-1">Sudah dipesan (pesanan baru ditambahkan ke bill ini):</div>
+                    ${b.items.map(i => `<div class="d-flex justify-content-between align-items-start border-top py-1 gap-2">
+                        <div class="small">${i.quantity}× ${esc(i.name)}
+                            <i class="bi ${i.station === 'kitchen' ? 'bi-fire' : 'bi-cup-hot'} text-muted ms-1"></i>
+                            ${i.options ? `<div class="text-muted">${esc(i.options)}</div>` : ''}
+                            ${i.notes ? `<div class="fst-italic text-warning-emphasis">* ${esc(i.notes)}</div>` : ''}
+                        </div>
+                        <span class="badge item-status ${(STATUS[i.status] || STATUS.pending)[1]}">${(STATUS[i.status] || STATUS.pending)[0]}</span>
+                    </div>`).join('')}
+                    <div class="d-flex justify-content-between fw-bold border-top pt-2 small"><span>Total sementara</span><span>Rp${rupiah(b.total)}</span></div>` : ''}`;
+        }
+
+        function selectTable(id) {
+            selectedTableId = id;
+            const t = selectedTable();
+            document.getElementById('tableBtnLabel').textContent = t ? t.name : 'Pilih meja';
+            document.getElementById('tableMap').classList.toggle('d-none', !!t);
+            const nameInput = document.getElementById('customerName');
+            if (t && t.bill && t.bill.customer_name && !nameInput.value) nameInput.value = t.bill.customer_name;
+            renderTableMap();
+            renderTableInfo();
+        }
+
+        async function refreshTables() {
+            if (!tablesUrl) return;
+            try {
+                const res = await fetch(tablesUrl, { headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+                if (!res.ok) return;
+                tables = (await res.json()).tables;
+                if (selectedTableId && !selectedTable()) selectedTableId = null;
+                renderTableMap();
+                renderTableInfo();
+            } catch (_) { /* next poll retries */ }
+        }
+
+        if (tablesUrl) {
+            document.getElementById('tableMapBody').addEventListener('click', e => {
+                const card = e.target.closest('[data-table-id]');
+                if (card) selectTable(parseInt(card.dataset.tableId));
+            });
+            document.getElementById('tableInfo').addEventListener('click', e => {
+                if (e.target.closest('#changeTableBtn')) {
+                    document.getElementById('tableMap').classList.remove('d-none');
+                    document.getElementById('tableMap').scrollIntoView({ behavior: 'smooth' });
+                }
+            });
+            document.getElementById('tableBtn').addEventListener('click', () => {
+                document.getElementById('tableMap').classList.toggle('d-none');
+            });
+            renderTableMap();
+            setInterval(refreshTables, 10000);
+        }
+
         document.getElementById('openCartBtn').addEventListener('click', () => {
-            if (tableSelect) {
-                const opt = tableSelect.selectedOptions[0];
-                document.getElementById('cartTableLabel').textContent = tableSelect.value ? ' · ' + opt.textContent.replace(' • terisi', '') : '';
+            if (tablesUrl) {
+                const t = selectedTable();
+                document.getElementById('cartTableLabel').textContent = t ? t.name + (t.bill ? ' (tambah ke bill)' : '') : '';
             }
             Modal.getOrCreateInstance(document.getElementById('cartModal')).show();
         });
@@ -355,7 +534,7 @@
         // ---- Confirm order -------------------------------------------------
         document.getElementById('confirmBtn').addEventListener('click', async () => {
             const customerName = document.getElementById('customerName').value.trim();
-            if (tableSelect && !tableSelect.value) {
+            if (tablesUrl && !selectedTable()) {
                 Swal.fire({ icon: 'warning', text: 'Pilih meja terlebih dahulu (di bagian atas).' });
                 return;
             }
@@ -365,7 +544,7 @@
                 return;
             }
 
-            const tableName = isGuest ? @json($fixedTable?->name) : tableSelect.selectedOptions[0].textContent.replace(' • terisi', '');
+            const tableName = isGuest ? @json($fixedTable?->name) : selectedTable().name;
             const confirm = await Swal.fire({
                 icon: 'question',
                 title: 'Kirim pesanan?',
@@ -384,7 +563,7 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
                     body: JSON.stringify({
-                        table_id: tableSelect ? parseInt(tableSelect.value) : undefined,
+                        table_id: tablesUrl ? selectedTableId : undefined,
                         customer_name: customerName || null,
                         notes: document.getElementById('orderNotes').value.trim() || null,
                         items: cart.map(l => ({ id: l.id, quantity: l.quantity, modifier_option_ids: l.optionIds, notes: l.notes || null })),
@@ -401,8 +580,10 @@
                 document.getElementById('orderNotes').value = '';
                 if (!isGuest) {
                     document.getElementById('customerName').value = '';
-                    const opt = tableSelect.selectedOptions[0];
-                    if (!opt.textContent.includes('• terisi')) opt.textContent += ' • terisi';
+                    refreshTables();
+                }
+                if (isGuest) {
+                    refreshProgress().then(() => document.getElementById('orderProgress').scrollIntoView({ behavior: 'smooth' }));
                 }
                 Modal.getOrCreateInstance(document.getElementById('cartModal')).hide();
                 Swal.fire({

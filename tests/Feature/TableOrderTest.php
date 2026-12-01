@@ -195,4 +195,82 @@ class TableOrderTest extends TestCase
 
         $this->assertTrue(User::where('email', 'waiter.baru@example.com')->firstOrFail()->hasRole('waiter'));
     }
+
+    public function test_waiter_sees_table_map_with_open_bill_details(): void
+    {
+        $this->seed();
+        $waiter = $this->demoUser('waiter@smartkasir.com');
+        $table = CafeTable::firstOrFail();
+        $minuman = $this->minuman();
+
+        $this->actingAs($waiter)->getJson('/waiter/tables')->assertOk()
+            ->assertJsonPath('tables.0.bill', null);
+
+        $this->actingAs($waiter)->postJson('/waiter/orders', [
+            'table_id' => $table->id,
+            'customer_name' => 'Andi',
+            'items' => [['id' => $minuman->id, 'quantity' => 2]],
+        ])->assertOk();
+
+        $row = collect($this->actingAs($waiter)->getJson('/waiter/tables')->assertOk()->json('tables'))
+            ->firstWhere('id', $table->id);
+        $this->assertSame('Andi', $row['bill']['customer_name']);
+        $this->assertSame('Waiter', $row['bill']['source']);
+        $this->assertSame($minuman->name, $row['bill']['items'][0]['name']);
+        $this->assertSame(2, $row['bill']['items'][0]['quantity']);
+        $this->assertSame('pending', $row['bill']['items'][0]['status']);
+
+        $this->actingAs($waiter)->get('/waiter')->assertOk()->assertSee('Pilih meja');
+        $this->actingAs($this->demoUser('kasir@smartkasir.com'))->getJson('/waiter/tables')->assertForbidden();
+    }
+
+    public function test_guest_can_follow_order_progress_until_served(): void
+    {
+        $this->seed();
+        $table = CafeTable::firstOrFail();
+        $makanan = $this->makanan();
+        $url = "/order/{$table->qr_token}/status";
+
+        $this->getJson($url)->assertOk()->assertJsonPath('order', null);
+        $this->getJson('/order/salah/status')->assertNotFound();
+
+        $this->postJson("/order/{$table->qr_token}", [
+            'customer_name' => 'Rina',
+            'items' => [['id' => $makanan->id, 'quantity' => 1]],
+        ])->assertOk();
+
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('order.customer_name', 'Rina')
+            ->assertJsonPath('order.paid', false)
+            ->assertJsonPath('order.items.0.status', 'pending')
+            ->assertJsonMissingPath('order.invoice_number');
+
+        $detail = \App\Models\TransactionDetail::latest('id')->firstOrFail();
+        $owner = $this->demoUser('owner@smartkasir.com');
+        $this->actingAs($owner)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'preparing']);
+        auth()->logout();
+        $this->getJson($url)->assertJsonPath('order.items.0.status', 'preparing');
+
+        // Paid before the food is out: the guest still sees it, marked paid.
+        $kasir = $this->demoUser('kasir@smartkasir.com');
+        $this->openShiftFor($kasir);
+        $bill = Transaction::latest('id')->firstOrFail();
+        $this->actingAs($kasir)->postJson("/pos/bills/{$bill->id}/pay", ['payment_method' => 'qris', 'paid_amount' => 0])->assertOk();
+        auth()->logout();
+        $this->getJson($url)->assertJsonPath('order.paid', true);
+
+        // Served and paid: the table is clear for the next guest.
+        $this->actingAs($owner)->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready']);
+        auth()->logout();
+        $this->getJson($url)->assertJsonPath('order', null);
+    }
+
+    public function test_guest_page_shows_progress_panel_hook(): void
+    {
+        $this->seed();
+        $table = CafeTable::firstOrFail();
+        $this->get("/order/{$table->qr_token}")->assertOk()
+            ->assertSee('id="orderProgress"', false)
+            ->assertSee(json_encode(route('table-order.status', $table->qr_token)), false);
+    }
 }

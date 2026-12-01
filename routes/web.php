@@ -33,8 +33,10 @@ Route::get('/home', function () {
 
 // Guest self-order from a table's QR code (no login; paid later at the cashier)
 Route::get('/order/{token}', [TableOrderController::class, 'guest'])->name('table-order.show');
+Route::get('/order/{token}/status', [TableOrderController::class, 'guestStatus'])->name('table-order.status')
+    ->middleware('throttle:qr-status');
 Route::post('/order/{token}', [TableOrderController::class, 'guestStore'])->name('table-order.store')
-    ->middleware('throttle:10,1');
+    ->middleware('throttle:qr-order');
 
 Route::middleware(['auth'])->group(function () {
     // Dashboard
@@ -74,6 +76,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('can:take-orders')->group(function () {
         Route::get('/waiter', [TableOrderController::class, 'waiter'])->name('waiter.index');
         Route::post('/waiter/orders', [TableOrderController::class, 'waiterStore'])->name('waiter.orders.store');
+        Route::get('/waiter/tables', [TableOrderController::class, 'waiterTables'])->name('waiter.tables');
     });
 
     // Shift Management
@@ -152,3 +155,18 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
     });
 });
+
+// Local-only: 2×2 monitor (kasir / waiter / bar / kitchen) for role-play
+// simulations. Each role runs on its own *.restoku.localhost host so the
+// four logins keep separate sessions.
+if (app()->isLocal()) {
+    Route::get('/simulasi', function () {
+        $table = \App\Models\CafeTable::where('is_active', true)->where('name', 'Meja 3')->first()
+            ?? \App\Models\CafeTable::where('is_active', true)->ordered()->firstOrFail();
+
+        return view('dev.simulasi', [
+            'qrUrl' => 'http://restoku.localhost:' . request()->getPort() . '/order/' . $table->qr_token,
+            'qrTable' => $table->name,
+        ]);
+    });
+}

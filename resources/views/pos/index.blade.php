@@ -1009,7 +1009,24 @@
                 customerNameInput.value = '';
             }
 
-            function processCheckout(method, paidAmount) {
+            /** Ask the supervisor to approve (e.g. a large discount). Resolves to the PIN or null. */
+            async function askSupervisorPin(message) {
+                const result = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Perlu PIN supervisor',
+                    text: message,
+                    input: 'password',
+                    inputAttributes: { inputmode: 'numeric', maxlength: 8, autocomplete: 'off' },
+                    inputPlaceholder: 'PIN 4–8 angka',
+                    inputValidator: v => /^\d{4,8}$/.test(v || '') ? null : 'PIN supervisor berupa 4–8 angka.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Setujui',
+                    cancelButtonText: 'Batal',
+                });
+                return result.isConfirmed ? result.value : null;
+            }
+
+            function processCheckout(method, paidAmount, supervisorPin = null) {
                 if (cart.length === 0) {
                     notify('warning', 'Keranjang belanja kosong!');
                     return;
@@ -1027,6 +1044,7 @@
                     paid_amount: paidAmount,
                     ...getOrderInfo(),
                 };
+                if (supervisorPin) payload.supervisor_pin = supervisorPin;
 
                 fetch("{{ route('pos.checkout') }}", {
                     method: 'POST',
@@ -1038,7 +1056,12 @@
                     body: JSON.stringify(payload)
                 })
                 .then(res => res.json())
-                .then(data => {
+                .then(async data => {
+                    if (!data.success && data.needs_supervisor_pin) {
+                        const pin = await askSupervisorPin(data.message);
+                        if (pin) processCheckout(method, paidAmount, pin);
+                        return;
+                    }
                     if (data.success) {
                         paymentModal().hide();
                         // Reset Cart
@@ -1055,7 +1078,7 @@
 
                         showReceipt(data);
                     } else {
-                        notify('error', 'Gagal memproses transaksi: ' + data.message);
+                        notify('error', 'Gagal memproses transaksi: ' + (data.message || Object.values(data.errors || {}).flat()[0] || 'periksa kembali isian.'));
                     }
                 })
                 .catch(err => {
@@ -1122,7 +1145,9 @@
                 let data = {};
                 try { data = await res.json(); } catch (e) { /* non-JSON error page */ }
                 if (!res.ok || data.success === false) {
-                    throw new Error(data.message || 'Terjadi kesalahan jaringan/server.');
+                    const err = new Error(data.message || 'Terjadi kesalahan jaringan/server.');
+                    err.data = data;
+                    throw err;
                 }
                 return data;
             }
@@ -1393,7 +1418,15 @@
                 const btn = document.getElementById('btnBillPay');
                 btn.disabled = true;
                 try {
-                    const data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', body);
+                    let data;
+                    try {
+                        data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', body);
+                    } catch (err) {
+                        if (!err.data?.needs_supervisor_pin) throw err;
+                        const pin = await askSupervisorPin(err.message);
+                        if (!pin) return;
+                        data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', { ...body, supervisor_pin: pin });
+                    }
                     billModal().hide();
                     refreshBills();
                     refreshStocks();

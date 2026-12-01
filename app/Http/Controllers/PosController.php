@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\OrderException;
+use App\Exceptions\SupervisorPinRequired;
 use App\Models\CafeTable;
 use App\Models\Category;
 use App\Models\Product;
@@ -34,6 +35,10 @@ class PosController extends Controller
 
     public function search(Request $request)
     {
+        $request->validate([
+            'keyword' => 'nullable|string|max:100',
+            'category_id' => 'nullable|integer',
+        ]);
         $query = Product::with('category')->where('is_active', true)->where('is_raw_material', false);
 
         if ($request->filled('keyword')) {
@@ -50,7 +55,8 @@ class PosController extends Controller
             $query->where('app_category_id', $request->category_id);
         }
 
-        $products = $query->take(30)->get();
+        // Cost price (HPP) is for owner/admin reports, not the cashier screen.
+        $products = $query->take(30)->get()->makeHidden(['purchase_price']);
 
         return response()->json([
             'success' => true,
@@ -208,7 +214,11 @@ class PosController extends Controller
         try {
             $trx = $action();
         } catch (OrderException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'needs_supervisor_pin' => $e instanceof SupervisorPinRequired,
+            ], 422);
         } catch (\Illuminate\Database\QueryException $e) {
             // Log the real SQL error so genuine failures are diagnosable
             // instead of hidden behind the generic user-facing message.
@@ -259,6 +269,7 @@ class PosController extends Controller
             'payment_method' => 'required|in:cash,qris',
             'discount_amount' => 'nullable|numeric|min:0',
             'paid_amount' => 'required|numeric|min:0',
+            'supervisor_pin' => 'nullable|digits_between:4,8',
         ];
     }
 
@@ -287,7 +298,13 @@ class PosController extends Controller
 
     private function payment(Request $request): array
     {
+        // A PIN sent with the payment approves a large discount.
+        if ($request->filled('supervisor_pin')) {
+            SupervisorPin::authorize($request->supervisor_pin);
+        }
+
         return [
+            'supervisor_approved' => $request->filled('supervisor_pin'),
             'method' => $request->payment_method,
             'discount' => (float) ($request->discount_amount ?? 0),
             'paid_amount' => (float) $request->paid_amount,

@@ -17,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // the public HTTPS scheme instead of emitting mixed-content HTTP URLs.
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
 
+        $middleware->web(append: [
+            \App\Http\Middleware\EnsureUserIsActive::class,
+            \App\Http\Middleware\SecurityHeaders::class,
+        ]);
+
         // Register custom route middleware aliases used by the application.
         $middleware->alias([
             'ensure.shift.open' => \App\Http\Middleware\EnsureShiftOpen::class,
