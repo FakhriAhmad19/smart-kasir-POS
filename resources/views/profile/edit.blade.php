@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Profil Saya - Smart Kasir</x-slot>
+    <x-slot name="title">Profil Saya</x-slot>
     <x-slot name="header">Profil Saya</x-slot>
 
     <div class="row justify-content-center">
@@ -35,7 +35,7 @@
                         <hr class="my-4">
 
                         <h6 class="fw-bold text-dark mb-1"><i class="bi bi-shield-lock me-1 text-primary"></i> Ganti Kata Sandi</h6>
-                        <p class="text-muted small mb-3">Kosongkan bagian ini jika Anda tidak ingin mengubah kata sandi.</p>
+                        <p class="text-muted small mb-3">Kata sandi lama wajib diisi bila Anda mengganti email atau kata sandi. Mengganti kata sandi akan mengeluarkan akun ini dari perangkat lain.</p>
 
                         <div class="mb-3">
                             <label for="current_password" class="form-label fw-semibold">Kata Sandi Lama</label>
@@ -76,7 +76,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: 'Validasi Gagal',
-                    html: `{!! implode('<br>', $errors->all()) !!}`,
+                    html: @json(collect($errors->all())->map(fn ($m) => e($m))->implode('<br>')),
                     confirmButtonColor: '#1d4ed8',
                     confirmButtonText: 'OK',
                 });

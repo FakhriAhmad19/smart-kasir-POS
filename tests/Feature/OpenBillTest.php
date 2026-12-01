@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\CafeTable;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class OpenBillTest extends TestCase
@@ -135,7 +137,9 @@ class OpenBillTest extends TestCase
         $admin = $this->demoUser('admin@smartkasir.com');
         $adminShift = $this->openShiftFor($admin);
 
-        $response = $this->pay($bill, ['discount_amount' => 2000, 'paid_amount' => 20000], $admin)->assertOk();
+        // 2.000 of 12.000 is above the 10% cashier limit, so it carries the supervisor PIN.
+        Setting::set('supervisor_pin_hash', Hash::make('2468'));
+        $response = $this->pay($bill, ['discount_amount' => 2000, 'paid_amount' => 20000, 'supervisor_pin' => '2468'], $admin)->assertOk();
         $this->assertStringContainsString('Kembali', $response->json('receipt_html'));
 
         $bill->refresh();
@@ -226,10 +230,12 @@ class OpenBillTest extends TestCase
         $stock = $this->air->stock;
         $bill = Transaction::find($this->openBill([$this->item($this->air, 2)])->json('transaction.id'));
 
-        $this->actingAs($this->kasir)->postJson("/pos/bills/{$bill->id}/cancel", [])
-            ->assertStatus(422)->assertJsonValidationErrors('reason');
+        Setting::set('supervisor_pin_hash', Hash::make('2468'));
 
-        $this->actingAs($this->kasir)->postJson("/pos/bills/{$bill->id}/cancel", ['reason' => 'Pelanggan batal'])
+        $this->actingAs($this->kasir)->postJson("/pos/bills/{$bill->id}/cancel", [])
+            ->assertStatus(422)->assertJsonValidationErrors(['reason', 'supervisor_pin']);
+
+        $this->actingAs($this->kasir)->postJson("/pos/bills/{$bill->id}/cancel", ['reason' => 'Pelanggan batal', 'supervisor_pin' => '2468'])
             ->assertOk();
 
         $bill->refresh();

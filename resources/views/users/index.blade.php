@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Manajemen Pengguna - Smart Kasir</x-slot>
+    <x-slot name="title">Manajemen Pengguna</x-slot>
     <x-slot name="header">Manajemen Pengguna</x-slot>
 
     @php
@@ -7,10 +7,11 @@
             'owner' => 'bg-primary bg-opacity-10 text-primary',
             'admin' => 'bg-info bg-opacity-10 text-info',
             'kasir' => 'bg-secondary bg-opacity-10 text-secondary',
+            'waiter' => 'bg-success bg-opacity-10 text-success',
             'barista' => 'bg-warning bg-opacity-10 text-warning-emphasis',
             'kitchen' => 'bg-danger bg-opacity-10 text-danger',
         ];
-        $roleLabels = ['owner' => 'Owner', 'admin' => 'Admin', 'kasir' => 'Kasir', 'barista' => 'Barista', 'kitchen' => 'Kitchen'];
+        $roleLabels = ['owner' => 'Owner', 'admin' => 'Admin', 'kasir' => 'Kasir', 'waiter' => 'Waiter', 'barista' => 'Barista', 'kitchen' => 'Kitchen'];
     @endphp
 
     <div class="card card-glass border-0 mb-4 shadow-sm">
@@ -219,7 +220,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: 'Validasi Gagal',
-                    html: `{!! implode('<br>', $errors->all()) !!}`,
+                    html: @json(collect($errors->all())->map(fn ($m) => e($m))->implode('<br>')),
                     confirmButtonColor: '#1d4ed8',
                     confirmButtonText: 'OK',
                 });

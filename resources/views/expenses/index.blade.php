@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Beban Operasional - Smart Kasir</x-slot>
+    <x-slot name="title">Beban Operasional</x-slot>
     <x-slot name="header">Pencatatan Beban Operasional Toko</x-slot>
 
     <div class="row g-4">

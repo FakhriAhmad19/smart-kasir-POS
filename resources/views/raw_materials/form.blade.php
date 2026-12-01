@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">{{ isset($material) ? 'Edit' : 'Tambah' }} Bahan Baku - Smart Kasir</x-slot>
+    <x-slot name="title">{{ isset($material) ? 'Edit' : 'Tambah' }} Bahan Baku</x-slot>
     <x-slot name="header">{{ isset($material) ? 'Edit' : 'Tambah' }} Bahan Baku</x-slot>
     <div class="row justify-content-center"><div class="col-lg-8"><div class="card card-glass border-0"><div class="card-body p-4">
         <form method="POST" action="{{ isset($material) ? route('raw-materials.update', $material) : route('raw-materials.store') }}">

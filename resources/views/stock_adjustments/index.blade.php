@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Stock Opname & Barang Rusak - Smart Kasir</x-slot>
+    <x-slot name="title">Stock Opname & Barang Rusak</x-slot>
     <x-slot name="header">Audit Inventory & Stock Opname</x-slot>
 
     <div class="card card-glass border-0 mb-4">

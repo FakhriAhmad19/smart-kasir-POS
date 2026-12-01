@@ -3,11 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\OrderException;
+use App\Exceptions\SupervisorPinRequired;
 use App\Models\CafeTable;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Models\TransactionDetail;
+use App\Services\MenuCatalog;
 use App\Services\OrderService;
+use App\Support\SupervisorPin;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -18,35 +23,11 @@ class PosController extends Controller
     {
         // Shift enforcement moved to named route middleware `ensure.shift.open`.
     }
-    public function index()
+    public function index(MenuCatalog $menu)
     {
         $categories = Category::orderBy('name')->get();
-        $products = Product::with(['category', 'modifierGroups.activeOptions'])
-            ->where('is_active', true)
-            ->where('is_raw_material', false)
-            ->orderBy('name')
-            ->get();
-
-        // Modifier definitions per product for the selection modal, keyed
-        // by product id. Only products that actually have groups are sent.
-        $productModifiers = $products
-            ->filter(fn ($p) => $p->modifierGroups->isNotEmpty())
-            ->mapWithKeys(fn ($p) => [$p->id => $p->modifierGroups
-                ->filter(fn ($g) => $g->activeOptions->isNotEmpty())
-                ->map(fn ($g) => [
-                    'id' => $g->id,
-                    'name' => $g->name,
-                    'min' => $g->requiredMin(),
-                    'max' => $g->max_select,
-                    'label' => $g->selectionLabel(),
-                    'options' => $g->activeOptions->map(fn ($o) => [
-                        'id' => $o->id,
-                        'name' => $o->name,
-                        'price' => (float) $o->price,
-                        'is_default' => $o->is_default,
-                    ])->values(),
-                ])->values()]);
-
+        $products = $menu->products();
+        $productModifiers = $menu->modifiers($products);
         $tables = CafeTable::where('is_active', true)->ordered()->get(['id', 'name', 'area', 'capacity']);
 
         return view('pos.index', compact('categories', 'products', 'productModifiers', 'tables'));
@@ -54,6 +35,10 @@ class PosController extends Controller
 
     public function search(Request $request)
     {
+        $request->validate([
+            'keyword' => 'nullable|string|max:100',
+            'category_id' => 'nullable|integer',
+        ]);
         $query = Product::with('category')->where('is_active', true)->where('is_raw_material', false);
 
         if ($request->filled('keyword')) {
@@ -70,6 +55,7 @@ class PosController extends Controller
             $query->where('app_category_id', $request->category_id);
         }
 
+        // purchase_price (HPP) is hidden on the model, so it never reaches the cashier.
         $products = $query->take(30)->get();
 
         return response()->json([
@@ -116,7 +102,7 @@ class PosController extends Controller
         $bills = Transaction::open()
             ->withCount('details')
             ->orderBy('created_at')
-            ->get(['id', 'invoice_number', 'order_type', 'online_platform', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
+            ->get(['id', 'invoice_number', 'order_type', 'source', 'online_platform', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
 
         return response()->json(['success' => true, 'bills' => $bills]);
     }
@@ -127,7 +113,11 @@ class PosController extends Controller
 
         return response()->json([
             'success' => true,
-            'bill' => $bill->load(['details.product:id,name,image', 'opener:id,name']),
+            // Removed lines stay for the audit trail but are not payable.
+            'bill' => $bill->load([
+                'details' => fn ($q) => $q->where('quantity', '>', 0)->with('product:id,name,image'),
+                'opener:id,name',
+            ]),
         ]);
     }
 
@@ -177,9 +167,13 @@ class PosController extends Controller
 
     public function cancelBill(Request $request, Transaction $bill, OrderService $orders)
     {
-        $request->validate(['reason' => 'required|string|min:3|max:255'], [
+        $request->validate([
+            'reason' => 'required|string|min:3|max:255',
+            'supervisor_pin' => 'required|digits_between:4,8',
+        ], $this->pinMessages() + [
             'reason.required' => 'Alasan pembatalan wajib diisi.',
         ]);
+        SupervisorPin::authorize($request->supervisor_pin);
 
         return $this->respond(
             fn () => $orders->cancel($bill, auth()->id(), trim($request->reason)),
@@ -187,14 +181,44 @@ class PosController extends Controller
         );
     }
 
+    /** Remove (part of) one line from an open bill; needs the supervisor PIN. */
+    public function removeBillItem(Request $request, Transaction $bill, TransactionDetail $detail, OrderService $orders)
+    {
+        $request->validate([
+            'quantity' => 'required|integer|min:1',
+            'reason' => 'required|string|min:3|max:255',
+            'supervisor_pin' => 'required|digits_between:4,8',
+        ], $this->pinMessages() + [
+            'reason.required' => 'Alasan penghapusan wajib diisi.',
+        ]);
+        SupervisorPin::authorize($request->supervisor_pin);
+
+        return $this->respond(
+            fn () => $orders->removeBillItem($bill, $detail, (int) $request->quantity, auth()->id(), trim($request->reason)),
+            'Item dihapus dari bill dan stok dikembalikan.'
+        );
+    }
+
     // ------------------------------------------------------------------
+
+    private function pinMessages(): array
+    {
+        return [
+            'supervisor_pin.required' => 'Masukkan PIN supervisor.',
+            'supervisor_pin.digits_between' => 'PIN supervisor berupa 4–8 angka.',
+        ];
+    }
 
     private function respond(callable $action, string $message, bool $withReceipt = false)
     {
         try {
             $trx = $action();
         } catch (OrderException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+                'needs_supervisor_pin' => $e instanceof SupervisorPinRequired,
+            ], 422);
         } catch (\Illuminate\Database\QueryException $e) {
             // Log the real SQL error so genuine failures are diagnosable
             // instead of hidden behind the generic user-facing message.
@@ -220,14 +244,7 @@ class PosController extends Controller
 
     private function itemRules(): array
     {
-        return [
-            'items' => 'required|array|min:1',
-            'items.*.id' => 'required|exists:app_products,id',
-            'items.*.quantity' => 'required|integer|min:1',
-            'items.*.modifier_option_ids' => 'nullable|array|max:50',
-            'items.*.modifier_option_ids.*' => 'integer',
-            'items.*.notes' => 'nullable|string|max:255',
-        ];
+        return MenuCatalog::itemRules();
     }
 
     private function orderInfoRules(): array
@@ -252,6 +269,7 @@ class PosController extends Controller
             'payment_method' => 'required|in:cash,qris',
             'discount_amount' => 'nullable|numeric|min:0',
             'paid_amount' => 'required|numeric|min:0',
+            'supervisor_pin' => 'nullable|digits_between:4,8',
         ];
     }
 
@@ -280,7 +298,13 @@ class PosController extends Controller
 
     private function payment(Request $request): array
     {
+        // A PIN sent with the payment approves a large discount.
+        if ($request->filled('supervisor_pin')) {
+            SupervisorPin::authorize($request->supervisor_pin);
+        }
+
         return [
+            'supervisor_approved' => $request->filled('supervisor_pin'),
             'method' => $request->payment_method,
             'discount' => (float) ($request->discount_amount ?? 0),
             'paid_amount' => (float) $request->paid_amount,
@@ -288,6 +312,45 @@ class PosController extends Controller
     }
 
     public function showReceipt(Transaction $transaction)
+    {
+        $this->authorizeReceipt($transaction);
+
+        $transaction->load(['details.product', 'user']);
+        return view('pos.receipt_content', compact('transaction'));
+    }
+
+    /** The receipt as a PDF sized to a 58mm or 80mm thermal roll. */
+    public function downloadReceipt(Request $request, Transaction $transaction)
+    {
+        $this->authorizeReceipt($transaction);
+        $transaction->load(['details.product', 'user', 'opener']);
+
+        $wide = $request->query('paper') === '80';
+        $width = ($wide ? 80 : 58) * 72 / 25.4; // mm → pt
+        $view = view('pos.receipt_pdf', ['transaction' => $transaction, 'fontSize' => $wide ? 9 : 8])->render();
+
+        // Render once on a very long page to measure the content, then
+        // again on a page exactly that tall so the PDF has no blank tail.
+        $height = 0.0;
+        $measure = Pdf::loadHTML($view)->setPaper([0, 0, $width, 5000]);
+        $measure->getDomPDF()->setCallbacks([[
+            'event' => 'end_frame',
+            'f' => function ($frame) use (&$height) {
+                if ($frame->get_node()->nodeName === 'body') {
+                    $height = max($height, (float) $frame->get_margin_height());
+                }
+            },
+        ]]);
+        $measure->render();
+
+        $filename = 'Struk-' . str_replace(['/', '\\'], '-', $transaction->invoice_number) . '.pdf';
+
+        return Pdf::loadHTML($view)
+            ->setPaper([0, 0, $width, max(200, $height + 24)])
+            ->download($filename);
+    }
+
+    private function authorizeReceipt(Transaction $transaction): void
     {
         // Prevent IDOR: only the cashier who owns the transaction, or a user
         // allowed to view financial reports (owner/admin), may view the receipt.
@@ -298,8 +361,5 @@ class PosController extends Controller
             && ! auth()->user()->can('view-financial-reports')) {
             abort(403);
         }
-
-        $transaction->load(['details.product', 'user']);
-        return view('pos.receipt_content', compact('transaction'));
     }
 }

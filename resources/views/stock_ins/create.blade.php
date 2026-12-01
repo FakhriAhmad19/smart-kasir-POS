@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Catat Barang Masuk - Smart Kasir</x-slot>
+    <x-slot name="title">Catat Barang Masuk</x-slot>
     <x-slot name="header">Form Pencatatan Barang Masuk (Restock)</x-slot>
 
     <div class="row justify-content-center">

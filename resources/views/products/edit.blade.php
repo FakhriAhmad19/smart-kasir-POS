@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Edit Produk - Smart Kasir</x-slot>
+    <x-slot name="title">Edit Produk</x-slot>
     <x-slot name="header">Edit Produk: {{ $product->name }}</x-slot>
 
     <div class="mb-4">

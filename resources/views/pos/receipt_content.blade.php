@@ -55,7 +55,7 @@
 
     <div id="thermal-receipt-area" style="font-family: 'Courier New', Courier, monospace; color: #000; text-align: left; margin: 0 auto; width: 100%; max-width: 300px;">
         <div style="text-align: center; margin-bottom: 10px;">
-            <h3 style="margin: 0; font-size: 15px; font-weight: bold;">{{ \App\Models\Setting::get('store_name', 'SMART KASIR UMKM') }}</h3>
+            <h3 style="margin: 0; font-size: 15px; font-weight: bold;">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</h3>
             <p style="margin: 2px 0; font-size: 11px;">{{ \App\Models\Setting::get('store_address', 'Jl. Raya Utama No. 88, Indonesia') }}</p>
             <p style="margin: 2px 0; font-size: 11px;">Telp/WA: {{ \App\Models\Setting::get('store_phone', '0812-3456-7890') }}</p>
             <p style="margin: 4px 0 0 0;">--------------------------------</p>
@@ -82,7 +82,7 @@
         </div>
 
         <table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 8px;">
-            @foreach($transaction->details as $detail)
+            @foreach($transaction->details->where('quantity', '>', 0) as $detail)
                 <tr>
                     <td colspan="3" style="font-weight: bold; padding-top: 2px;">{{ $detail->product->name ?? 'Produk' }}</td>
                 </tr>
@@ -162,11 +162,14 @@
         <button class="btn-print" style="background-color: #6c757d;" onclick="changeStandalonePaperSize('58mm')">58mm (Standar)</button>
         <button class="btn-print" style="background-color: #6c757d;" onclick="changeStandalonePaperSize('80mm')">80mm (Lebar)</button>
         <button class="btn-print" onclick="window.print()">🖨️ Cetak Struk</button>
+        <a class="btn-print" id="downloadPdf" style="text-decoration: none; background-color: #198754;" href="{{ route('pos.receipt.download', $transaction) }}">⬇️ Unduh PDF</a>
     </div>
 
     <script>
         function changeStandalonePaperSize(size) {
             const area = document.getElementById('thermal-receipt-area');
+            const link = document.getElementById('downloadPdf');
+            link.href = link.href.split('?')[0] + (size === '80mm' ? '?paper=80' : '');
             if (size === '80mm') {
                 area.style.width = '80mm';
                 area.style.maxWidth = '400px';

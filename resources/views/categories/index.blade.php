@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Kategori Barang - Smart Kasir</x-slot>
+    <x-slot name="title">Kategori Barang</x-slot>
     <x-slot name="header">Manajemen Kategori Barang</x-slot>
 
     <div class="card card-glass border-0 mb-4 shadow-sm">

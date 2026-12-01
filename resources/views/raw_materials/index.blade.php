@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Master Bahan Baku - Smart Kasir</x-slot>
+    <x-slot name="title">Master Bahan Baku</x-slot>
     <x-slot name="header">Master Bahan Baku</x-slot>
 
     <div class="card card-glass border-0">

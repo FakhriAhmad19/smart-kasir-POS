@@ -28,9 +28,16 @@ class ProfileTest extends TestCase
     {
         $kasir = $this->kasir();
 
+        // Changing the login email needs the current password.
         $this->actingAs($kasir)->put('/profile', [
             'name' => 'Budi Diperbarui',
             'email' => 'budi.baru@smartkasir.com',
+        ])->assertSessionHasErrors('current_password');
+
+        $this->actingAs($kasir)->put('/profile', [
+            'name' => 'Budi Diperbarui',
+            'email' => 'budi.baru@smartkasir.com',
+            'current_password' => 'password',
         ])->assertRedirect('/profile');
 
         $kasir->refresh();

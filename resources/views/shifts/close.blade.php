@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Tutup Shift Kasir - Smart Kasir</x-slot>
+    <x-slot name="title">Tutup Shift Kasir</x-slot>
     <x-slot name="header">Tutup Shift & Audit Laci Kasir (Close Shift)</x-slot>
 
     <div class="row justify-content-center">

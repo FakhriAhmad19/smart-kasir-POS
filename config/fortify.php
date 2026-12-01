@@ -162,8 +162,10 @@ return [
     */
 
     'features' => [
-        Features::registration(),
-        Features::resetPasswords(),
+        // Pendaftaran publik dimatikan: akun staf dibuat Owner lewat menu Tim & Akses.
+        // Features::registration(),
+        // Reset lewat email dimatikan (belum ada mailer & view); Owner mereset kata sandi staf di Tim & Akses.
+        // Features::resetPasswords(),
         // Features::emailVerification(),
         // Profil & ganti kata sandi (yang sedang login) ditangani ProfileController sendiri
         // (App\Http\Controllers\ProfileController + route profile.edit/profile.update),

@@ -12,6 +12,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RawMaterialController;
 use App\Http\Controllers\RefundController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\TableOrderController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockAdjustmentController;
@@ -21,14 +22,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     if (auth()->check()) {
-        return redirect()->route('dashboard');
+        return redirect(auth()->user()->homeUrl());
     }
     return redirect()->route('login');
 });
 
 Route::get('/home', function () {
-    return redirect()->route('dashboard');
+    return auth()->check() ? redirect(auth()->user()->homeUrl()) : redirect()->route('login');
 });
+
+// Guest self-order from a table's QR code (no login; paid later at the cashier)
+Route::get('/order/{token}', [TableOrderController::class, 'guest'])->name('table-order.show');
+Route::get('/order/{token}/status', [TableOrderController::class, 'guestStatus'])->name('table-order.status')
+    ->middleware('throttle:qr-status');
+Route::post('/order/{token}', [TableOrderController::class, 'guestStore'])->name('table-order.store')
+    ->middleware('throttle:qr-order');
 
 Route::middleware(['auth'])->group(function () {
     // Dashboard
@@ -37,7 +45,8 @@ Route::middleware(['auth'])->group(function () {
 
     // My Profile (available to every authenticated user)
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update')
+        ->middleware('throttle:10,1'); // limits guessing the current password from an open session
 
     // POS Cashier Interface (require open shift for main actions)
     Route::middleware('can:process-transaction')->group(function () {
@@ -48,6 +57,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')
             ->middleware('ensure.shift.open');
         Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
+        Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
         Route::get('/pos/stocks', [PosController::class, 'stocks'])->name('pos.stocks');
 
         // Open bills (bayar nanti)
@@ -58,7 +68,16 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/{bill}/items', [PosController::class, 'addBillItems'])->name('items');
             Route::post('/{bill}/pay', [PosController::class, 'payBill'])->name('pay');
             Route::post('/{bill}/cancel', [PosController::class, 'cancelBill'])->name('cancel');
+            Route::post('/{bill}/items/{detail}/remove', [PosController::class, 'removeBillItem'])->name('items.remove');
         });
+    });
+
+    // Waiter order screen: orders go to the table's open bill and the
+    // kitchen/bar tickets; payment is taken later at the cashier.
+    Route::middleware('can:take-orders')->group(function () {
+        Route::get('/waiter', [TableOrderController::class, 'waiter'])->name('waiter.index');
+        Route::post('/waiter/orders', [TableOrderController::class, 'waiterStore'])->name('waiter.orders.store');
+        Route::get('/waiter/tables', [TableOrderController::class, 'waiterTables'])->name('waiter.tables');
     });
 
     // Shift Management
@@ -96,6 +115,8 @@ Route::middleware(['auth'])->group(function () {
     // Cafe Tables (dine-in orders are delivered to a table)
     Route::middleware('can:manage-products')->group(function () {
         Route::post('/tables/bulk', [CafeTableController::class, 'bulkStore'])->name('tables.bulk');
+        Route::get('/tables/qr', [CafeTableController::class, 'qrSheet'])->name('tables.qr');
+        Route::post('/tables/{table}/qr', [CafeTableController::class, 'regenerateQr'])->name('tables.qr.regenerate');
         Route::resource('tables', CafeTableController::class)->only(['index', 'store', 'update', 'destroy']);
     });
 
@@ -135,3 +156,18 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
     });
 });
+
+// Local-only: 2×2 monitor (kasir / waiter / bar / kitchen) for role-play
+// simulations. Each role runs on its own *.restoku.localhost host so the
+// four logins keep separate sessions.
+if (app()->isLocal()) {
+    Route::get('/simulasi', function () {
+        $table = \App\Models\CafeTable::where('is_active', true)->where('name', 'Meja 3')->first()
+            ?? \App\Models\CafeTable::where('is_active', true)->ordered()->firstOrFail();
+
+        return view('dev.simulasi', [
+            'qrUrl' => 'http://restoku.localhost:' . request()->getPort() . '/order/' . $table->qr_token,
+            'qrTable' => $table->name,
+        ]);
+    });
+}

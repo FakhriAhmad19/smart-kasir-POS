@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Pengaturan Profil Toko & Struk - Smart Kasir</x-slot>
+    <x-slot name="title">Pengaturan Profil Toko & Struk</x-slot>
     <x-slot name="header">Pengaturan Profil Toko & Header/Footer Struk</x-slot>
 
     <div class="row justify-content-center">

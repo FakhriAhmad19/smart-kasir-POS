@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Masuk · {{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}</title>
+    <title>Masuk · {{ \App\Models\Setting::get('store_name', 'Restoku') }}</title>
     @include('partials.head-assets')
 </head>
 <body>
@@ -17,7 +17,7 @@
             <div class="d-flex align-items-center gap-2 position-relative">
                 <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
                 <div>
-                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}</div>
+                    <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag" style="color: rgba(245, 248, 255,.6);">Café POS</div>
                 </div>
             </div>
@@ -78,24 +78,11 @@
                         Masuk <i class="bi bi-arrow-right ms-2"></i>
                     </button>
                 </form>
-
-                <div class="mt-4 pt-3 border-top">
-                    <small class="text-muted d-block mb-2 fw-semibold">Akun demo</small>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="demo-chip" onclick="fillCreds('owner@smartkasir.com')"><i class="bi bi-person-badge me-1"></i>Owner</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('admin@smartkasir.com')"><i class="bi bi-person-gear me-1"></i>Admin</button>
-                        <button type="button" class="demo-chip" onclick="fillCreds('kasir@smartkasir.com')"><i class="bi bi-cup-straw me-1"></i>Kasir</button>
-                    </div>
-                </div>
             </div>
         </section>
     </div>
 
     <script>
-        function fillCreds(email) {
-            document.getElementById('email').value = email;
-            document.getElementById('password').value = 'password';
-        }
         (function () {
             const h = new Date().getHours();
             const el = document.querySelector('.js-greeting');

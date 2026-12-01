@@ -46,4 +46,30 @@ class User extends Authenticatable
     {
         return $this->hasMany(Transaction::class, 'app_user_id');
     }
+
+    /** First page this user may open: staff without the dashboard land on their own screen. */
+    public function homeUrl(): string
+    {
+        return match (true) {
+            $this->can('view-dashboard') => route('dashboard'),
+            $this->can('take-orders') => route('waiter.index'),
+            $this->can('view-barista-tickets') => route('tickets.index', 'barista'),
+            $this->can('view-kitchen-tickets') => route('tickets.index', 'kitchen'),
+            default => route('profile.edit'),
+        };
+    }
+
+    /**
+     * Sign this user out everywhere (database sessions and "remember me"),
+     * optionally keeping one session, e.g. the one changing its own password.
+     */
+    public function revokeSessions(?string $exceptSessionId = null): void
+    {
+        \Illuminate\Support\Facades\DB::table(config('session.table'))
+            ->where('user_id', $this->id)
+            ->when($exceptSessionId, fn ($q) => $q->where('id', '!=', $exceptSessionId))
+            ->delete();
+
+        $this->forceFill(['remember_token' => \Illuminate\Support\Str::random(60)])->saveQuietly();
+    }
 }

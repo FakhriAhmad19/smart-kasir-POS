@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Form Stock Opname - Smart Kasir</x-slot>
+    <x-slot name="title">Form Stock Opname</x-slot>
     <x-slot name="header">Form Stock Opname & Penyesuaian Stok</x-slot>
 
     <div class="row justify-content-center">

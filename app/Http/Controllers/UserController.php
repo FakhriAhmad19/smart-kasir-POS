@@ -14,7 +14,7 @@ class UserController extends Controller
     /**
      * Roles that can be assigned from the UI.
      */
-    private const ASSIGNABLE_ROLES = ['owner', 'admin', 'kasir', 'barista', 'kitchen'];
+    private const ASSIGNABLE_ROLES = ['owner', 'admin', 'kasir', 'waiter', 'barista', 'kitchen'];
 
     public function index()
     {
@@ -68,13 +68,20 @@ class UserController extends Controller
         $user->name = $validated['name'];
         $user->email = $validated['email'];
 
-        if (! empty($validated['password'])) {
+        $passwordChanged = ! empty($validated['password']);
+        if ($passwordChanged) {
             $user->password = Hash::make($validated['password']);
         }
 
         // Owners may not deactivate their own account.
         $user->is_active = $isSelf ? true : $request->boolean('is_active');
         $user->save();
+
+        // A reset password or a deactivated account must not stay signed in
+        // on another device (the owner keeps their own current session).
+        if ($passwordChanged || ! $user->is_active) {
+            $user->revokeSessions($isSelf ? $request->session()->getId() : null);
+        }
 
         $user->syncRoles([$validated['role']]);
 
@@ -92,6 +99,7 @@ class UserController extends Controller
         if ($user->transactions()->exists()) {
             $user->is_active = false;
             $user->save();
+            $user->revokeSessions();
 
             return redirect()->route('users.index')->with('success', 'Pengguna memiliki riwayat transaksi, akun dinonaktifkan (bukan dihapus permanen).');
         }

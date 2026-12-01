@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Beranda - Smart Kasir</x-slot>
+    <x-slot name="title">Beranda</x-slot>
     <x-slot name="header">Ringkasan Hari Ini</x-slot>
 
     <!-- Welcome Banner -->
@@ -10,7 +10,7 @@
     <div class="hero-cafe p-4 p-md-5 mb-4">
         <div class="position-relative" style="max-width: 640px; z-index: 1;">
             <span class="chip mb-3" style="background: rgba(245, 248, 255,.1); border-color: rgba(245, 248, 255,.18); color: #bfdbfe;">
-                <i class="bi bi-cup-hot-fill"></i> {{ \App\Models\Setting::get('store_name', 'Smart Kasir') }}
+                <i class="bi bi-cup-hot-fill"></i> {{ \App\Models\Setting::get('store_name', 'Restoku') }}
             </span>
             <h2 class="mb-2" style="font-size: clamp(1.5rem, 3vw, 2.1rem);">
                 <span class="js-greeting">Halo</span>, {{ \Illuminate\Support\Str::of(auth()->user()->name)->before(' (') }}!
@@ -326,6 +326,7 @@
                                         title="Cetak Struk Thermal">
                                         <i class="bi bi-printer me-1"></i> Struk
                                     </a>
+                                    <a href="{{ route('pos.receipt.download', $trx->id) }}" class="btn btn-sm btn-outline-success rounded-pill py-1 px-2" title="Unduh struk (PDF)"><i class="bi bi-download"></i></a>
                                 </td>
                             </tr>
                         @empty

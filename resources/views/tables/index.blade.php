@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="title">Meja - Smart Kasir</x-slot>
+    <x-slot name="title">Meja</x-slot>
     <x-slot name="header">Manajemen Meja</x-slot>
 
     @if($errors->any())
@@ -17,9 +17,12 @@
             <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
                 <div>
                     <h5 class="fw-bold mb-1 text-dark">Daftar Meja</h5>
-                    <small class="text-muted">Pesanan dine-in wajib memilih meja agar bisa diantar.</small>
+                    <small class="text-muted">Pesanan dine-in wajib memilih meja agar bisa diantar. Tempel QR di tiap meja agar pelanggan bisa pesan sendiri.</small>
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="{{ route('tables.qr') }}" target="_blank" class="btn btn-outline-primary btn-touch fw-bold">
+                        <i class="bi bi-qr-code me-1"></i> Cetak QR Meja
+                    </a>
                     <button type="button" class="btn btn-outline-primary btn-touch fw-bold" data-bs-toggle="modal" data-bs-target="#modalBulkTable">
                         <i class="bi bi-collection me-1"></i> Tambah Banyak
                     </button>
@@ -57,6 +60,7 @@
                                                 data-active="{{ $table->is_active ? 1 : 0 }}">
                                             <i class="bi bi-pencil"></i>
                                         </button>
+                                        <a href="{{ route('tables.qr', ['table' => $table->id]) }}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2" title="QR pesan dari meja"><i class="bi bi-qr-code"></i></a>
                                         <form action="{{ route('tables.destroy', $table) }}" method="POST" class="js-confirm-delete d-inline" data-confirm-title="Hapus Meja?" data-confirm-text="Hapus {{ $table->name }}?">
                                             @csrf
                                             @method('DELETE')

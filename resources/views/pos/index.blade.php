@@ -282,6 +282,7 @@
                     <div class="d-flex flex-wrap gap-2 mb-3">
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btnBillAddItems"><i class="bi bi-plus-lg me-1"></i>Tambah Pesanan</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBillPrint"><i class="bi bi-printer me-1"></i>Cetak Bill</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBillDownload"><i class="bi bi-download me-1"></i>Unduh</button>
                         <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btnBillCancel"><i class="bi bi-x-circle me-1"></i>Batalkan Bill</button>
                     </div>
 
@@ -454,10 +455,13 @@
                     <div class="bg-light p-3 rounded-3 mb-4 text-start overflow-auto" style="max-height: 350px;" id="receiptContainer"></div>
                     
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary w-50 btn-touch" data-bs-dismiss="modal">
+                        <button type="button" class="btn btn-outline-secondary flex-fill btn-touch" data-bs-dismiss="modal">
                             Transaksi Baru
                         </button>
-                        <button type="button" class="btn btn-primary w-50 btn-touch fw-bold" onclick="printReceipt()">
+                        <button type="button" class="btn btn-outline-primary flex-fill btn-touch fw-bold" onclick="downloadReceipt()">
+                            <i class="bi bi-download me-2"></i> Unduh PDF
+                        </button>
+                        <button type="button" class="btn btn-primary flex-fill btn-touch fw-bold" onclick="printReceipt()">
                             <i class="bi bi-printer-fill me-2"></i> Cetak Struk
                         </button>
                     </div>
@@ -1005,7 +1009,24 @@
                 customerNameInput.value = '';
             }
 
-            function processCheckout(method, paidAmount) {
+            /** Ask the supervisor to approve (e.g. a large discount). Resolves to the PIN or null. */
+            async function askSupervisorPin(message) {
+                const result = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Perlu PIN supervisor',
+                    text: message,
+                    input: 'password',
+                    inputAttributes: { inputmode: 'numeric', maxlength: 8, autocomplete: 'off' },
+                    inputPlaceholder: 'PIN 4–8 angka',
+                    inputValidator: v => /^\d{4,8}$/.test(v || '') ? null : 'PIN supervisor berupa 4–8 angka.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Setujui',
+                    cancelButtonText: 'Batal',
+                });
+                return result.isConfirmed ? result.value : null;
+            }
+
+            function processCheckout(method, paidAmount, supervisorPin = null) {
                 if (cart.length === 0) {
                     notify('warning', 'Keranjang belanja kosong!');
                     return;
@@ -1023,6 +1044,7 @@
                     paid_amount: paidAmount,
                     ...getOrderInfo(),
                 };
+                if (supervisorPin) payload.supervisor_pin = supervisorPin;
 
                 fetch("{{ route('pos.checkout') }}", {
                     method: 'POST',
@@ -1034,7 +1056,12 @@
                     body: JSON.stringify(payload)
                 })
                 .then(res => res.json())
-                .then(data => {
+                .then(async data => {
+                    if (!data.success && data.needs_supervisor_pin) {
+                        const pin = await askSupervisorPin(data.message);
+                        if (pin) processCheckout(method, paidAmount, pin);
+                        return;
+                    }
                     if (data.success) {
                         paymentModal().hide();
                         // Reset Cart
@@ -1051,7 +1078,7 @@
 
                         showReceipt(data);
                     } else {
-                        notify('error', 'Gagal memproses transaksi: ' + data.message);
+                        notify('error', 'Gagal memproses transaksi: ' + (data.message || Object.values(data.errors || {}).flat()[0] || 'periksa kembali isian.'));
                     }
                 })
                 .catch(err => {
@@ -1086,6 +1113,14 @@
             // --- Open bills (bayar nanti) -----------------------------------
             const billsUrl = @json(route('pos.bills.index'));
             const receiptUrlTemplate = @json(route('pos.receipt', ['transaction' => '__ID__']));
+            const receiptDownloadTemplate = @json(route('pos.receipt.download', ['transaction' => '__ID__']));
+
+            // Download the last receipt as a PDF sized to the selected paper roll.
+            window.downloadReceipt = function () {
+                if (!lastProcessedTransaction) return;
+                const paper = (localStorage.getItem('pos_paper_size') || '58mm') === '80mm' ? '80' : '58';
+                window.location.href = receiptDownloadTemplate.replace('__ID__', lastProcessedTransaction.id) + '?paper=' + paper;
+            };
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const Modal = () => (window.bootstrap || bootstrap).Modal;
             // focus:false so SweetAlert inputs work on top of these modals.
@@ -1110,7 +1145,9 @@
                 let data = {};
                 try { data = await res.json(); } catch (e) { /* non-JSON error page */ }
                 if (!res.ok || data.success === false) {
-                    throw new Error(data.message || 'Terjadi kesalahan jaringan/server.');
+                    const err = new Error(data.message || 'Terjadi kesalahan jaringan/server.');
+                    err.data = data;
+                    throw err;
                 }
                 return data;
             }
@@ -1118,7 +1155,8 @@
             function billLabel(b) {
                 const type = { dine_in: 'Dine-in', take_away: 'Take Away', online: 'Online' }[b.order_type] || '';
                 const who = b.table_name || b.customer_name || b.invoice_number;
-                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + (b.online_platform ? ' · ' + b.online_platform : '') + ' (' + type + ')';
+                const source = { waiter: ' · via Waiter', qr: ' · via QR Meja' }[b.source] || '';
+                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + (b.online_platform ? ' · ' + b.online_platform : '') + ' (' + type + ')' + source;
             }
 
             function minutesAgo(iso) {
@@ -1237,7 +1275,7 @@
                 if (existing) {
                     const answer = await Swal.fire({
                         icon: 'question',
-                        title: existing.table_name + ' sudah punya bill',
+                        titleText: existing.table_name + ' sudah punya bill',
                         text: 'Tambahkan pesanan ini ke bill ' + existing.invoice_number + '?',
                         showCancelButton: true,
                         confirmButtonText: 'Ya, tambahkan',
@@ -1308,6 +1346,7 @@
                                        data-id="${d.id}" data-price="${d.selling_price}">
                             </div>` : ''}
                         <span class="fw-bold flex-shrink-0 text-end" style="min-width: 90px;">Rp${formatRupiah(d.subtotal)}</span>
+                        ${split ? '' : `<button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0 bill-remove" data-id="${d.id}" title="Hapus item"><i class="bi bi-trash"></i></button>`}
                     </div>`;
                 }).join('');
                 updateBillTotals();
@@ -1379,7 +1418,15 @@
                 const btn = document.getElementById('btnBillPay');
                 btn.disabled = true;
                 try {
-                    const data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', body);
+                    let data;
+                    try {
+                        data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', body);
+                    } catch (err) {
+                        if (!err.data?.needs_supervisor_pin) throw err;
+                        const pin = await askSupervisorPin(err.message);
+                        if (!pin) return;
+                        data = await api(`${billsUrl}/${viewingBill.id}/pay`, 'POST', { ...body, supervisor_pin: pin });
+                    }
                     billModal().hide();
                     refreshBills();
                     refreshStocks();
@@ -1391,6 +1438,10 @@
                 }
             });
 
+            document.getElementById('btnBillDownload').addEventListener('click', () => {
+                window.location.href = receiptDownloadTemplate.replace('__ID__', viewingBill.id);
+            });
+
             document.getElementById('btnBillPrint').addEventListener('click', () => {
                 window.open(receiptUrlTemplate.replace('__ID__', viewingBill.id), '_blank');
             });
@@ -1400,22 +1451,80 @@
                 enterBillMode(viewingBill);
             });
 
-            document.getElementById('btnBillCancel').addEventListener('click', async () => {
+            /**
+             * Ask for reason + supervisor PIN (and quantity when maxQty > 1)
+             * before removing food/money from a bill. Resolves to null on cancel.
+             */
+            async function askSupervisor({ title, text, confirmText, maxQty = 0 }) {
                 const result = await Swal.fire({
                     icon: 'warning',
-                    title: 'Batalkan bill ini?',
-                    text: 'Stok semua item akan dikembalikan.',
-                    input: 'text',
-                    inputPlaceholder: 'Alasan pembatalan (wajib)',
-                    inputValidator: v => (!v || v.trim().length < 3) ? 'Isi alasan minimal 3 huruf.' : null,
+                    title,
+                    html: `<p class="mb-3">${escapeHtml(text)}</p>
+                        ${maxQty > 1 ? `<label class="form-label small fw-semibold d-block text-start" for="svQty">Jumlah dihapus (maks. ${maxQty})</label>
+                        <input id="svQty" type="number" class="form-control mb-2" min="1" max="${maxQty}" value="${maxQty}">` : ''}
+                        <label class="form-label small fw-semibold d-block text-start" for="svReason">Alasan</label>
+                        <input id="svReason" type="text" class="form-control mb-2" maxlength="255" placeholder="Contoh: salah input, pelanggan batal">
+                        <label class="form-label small fw-semibold d-block text-start" for="svPin">PIN supervisor</label>
+                        <input id="svPin" type="password" inputmode="numeric" autocomplete="off" class="form-control" maxlength="8" placeholder="4–8 angka">`,
+                    focusConfirm: false,
                     showCancelButton: true,
-                    confirmButtonText: 'Batalkan Bill',
+                    confirmButtonText: confirmText,
                     cancelButtonText: 'Kembali',
                     confirmButtonColor: '#dc2626',
+                    didOpen: () => document.getElementById(maxQty > 1 ? 'svQty' : 'svReason').focus(),
+                    preConfirm: () => {
+                        const quantity = maxQty > 1 ? parseInt(document.getElementById('svQty').value) : 1;
+                        const reason = document.getElementById('svReason').value.trim();
+                        const pin = document.getElementById('svPin').value.trim();
+                        if (maxQty > 1 && !(quantity >= 1 && quantity <= maxQty)) return Swal.showValidationMessage(`Jumlah harus 1–${maxQty}.`);
+                        if (reason.length < 3) return Swal.showValidationMessage('Isi alasan minimal 3 huruf.');
+                        if (!/^\d{4,8}$/.test(pin)) return Swal.showValidationMessage('PIN supervisor berupa 4–8 angka.');
+                        return { quantity, reason, supervisor_pin: pin };
+                    },
                 });
-                if (!result.isConfirmed) return;
+                return result.isConfirmed ? result.value : null;
+            }
+
+            billItemsEl.addEventListener('click', async e => {
+                const btn = e.target.closest('.bill-remove');
+                if (!btn) return;
+                const detail = viewingBill.details.find(d => d.id === parseInt(btn.dataset.id));
+                const name = detail.product ? detail.product.name : 'Produk';
+                const input = await askSupervisor({
+                    title: 'Hapus item dari bill?',
+                    text: `${detail.quantity}× ${name}. Stok dikembalikan dan dapur/bar melihatnya sebagai dibatalkan.`,
+                    confirmText: 'Hapus Item',
+                    maxQty: detail.quantity,
+                });
+                if (!input) return;
                 try {
-                    await api(`${billsUrl}/${viewingBill.id}/cancel`, 'POST', { reason: result.value.trim() });
+                    const data = await api(`${billsUrl}/${viewingBill.id}/items/${detail.id}/remove`, 'POST', input);
+                    refreshBills();
+                    refreshStocks();
+                    if (data.transaction.status !== 'open') {
+                        billModal().hide();
+                        if (activeBill && activeBill.id === viewingBill.id) exitBillMode();
+                        notify('success', 'Semua item dihapus, bill dibatalkan.');
+                        return;
+                    }
+                    notify('success', data.message);
+                    const fresh = await api(`${billsUrl}/${viewingBill.id}`);
+                    viewingBill = fresh.bill;
+                    renderBillDetail();
+                } catch (err) {
+                    notify('error', err.message);
+                }
+            });
+
+            document.getElementById('btnBillCancel').addEventListener('click', async () => {
+                const input = await askSupervisor({
+                    title: 'Batalkan bill ini?',
+                    text: 'Stok semua item dikembalikan dan pesanan ditandai DIBATALKAN di tiket dapur/bar.',
+                    confirmText: 'Batalkan Bill',
+                });
+                if (!input) return;
+                try {
+                    await api(`${billsUrl}/${viewingBill.id}/cancel`, 'POST', { reason: input.reason, supervisor_pin: input.supervisor_pin });
                     billModal().hide();
                     if (activeBill && activeBill.id === viewingBill.id) exitBillMode();
                     refreshBills();
@@ -1564,7 +1673,12 @@
 
                         // Center Align
                         commands.push(0x1B, 0x61, 0x01);
-                        commands.push(...encoder.encode("SMART KASIR UMKM\nJl. Raya Utama No. 88\nTelp: 0812-3456-7890\n--------------------------------\n"));
+                        const storeHeader = {{ \Illuminate\Support\Js::from(implode("\n", array_filter([
+                            \App\Models\Setting::get('store_name', 'Restoku'),
+                            \App\Models\Setting::get('store_address'),
+                            \App\Models\Setting::get('store_phone') ? 'Telp: ' . \App\Models\Setting::get('store_phone') : null,
+                        ]))) }};
+                        commands.push(...encoder.encode(storeHeader + "\n--------------------------------\n"));
 
                         // Left Align
                         commands.push(0x1B, 0x61, 0x00);
