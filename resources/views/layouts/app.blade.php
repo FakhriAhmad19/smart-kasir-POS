@@ -24,7 +24,7 @@
         <!-- Sidebar Navigation -->
         <aside class="app-sidebar p-3 d-flex flex-column" id="appSidebar">
             <div class="sidebar-brand d-flex align-items-center gap-2">
-                <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
+                @include('partials.brand-mark')
                 <div class="min-w-0">
                     <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag">Café POS</div>

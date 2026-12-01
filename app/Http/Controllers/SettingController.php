@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
 {
@@ -20,6 +21,7 @@ class SettingController extends Controller
             'service_charge_rate' => Setting::get('service_charge_rate', '0'),
             'prices_include_tax' => Setting::get('prices_include_tax', '0'),
             'has_supervisor_pin' => filled(Setting::get('supervisor_pin_hash')),
+            'store_logo_url' => Setting::logoUrl(),
         ];
 
         return view('settings.index', compact('settings'));
@@ -37,7 +39,12 @@ class SettingController extends Controller
             'service_charge_rate' => 'nullable|numeric|min:0|max:100',
             'prices_include_tax' => 'nullable|boolean',
             'supervisor_pin' => 'nullable|digits_between:4,8',
+            // Raster formats only: an SVG served from our own origin could carry script.
+            'store_logo' => 'nullable|image|mimes:jpeg,png,webp|max:1024',
+            'remove_store_logo' => 'nullable|boolean',
         ]);
+
+        $this->updateLogo($request);
 
         Setting::set('store_name', $request->store_name);
         Setting::set('store_address', $request->store_address);
@@ -52,5 +59,27 @@ class SettingController extends Controller
         }
 
         return redirect()->route('settings.index')->with('success', 'Pengaturan profil toko & struk berhasil diperbarui!');
+    }
+
+    /**
+     * Save a newly uploaded logo or remove the current one. The previous file is
+     * deleted only after the new path is stored, so a failed upload never leaves
+     * the store without its logo.
+     */
+    private function updateLogo(Request $request): void
+    {
+        $oldLogo = Setting::get('store_logo');
+
+        if ($request->hasFile('store_logo')) {
+            Setting::set('store_logo', $request->file('store_logo')->store('branding', 'public'));
+        } elseif ($request->boolean('remove_store_logo') && $oldLogo) {
+            Setting::set('store_logo', null);
+        } else {
+            return;
+        }
+
+        if ($oldLogo) {
+            Storage::disk('public')->delete($oldLogo);
+        }
     }
 }

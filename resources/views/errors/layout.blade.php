@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title') · {{ rescue(fn () => \App\Models\Setting::get('store_name', 'Restoku'), 'Restoku', false) }}</title>
+    @include('partials.favicon')
     <style>
         body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f1f5fb; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #0f1b33; padding: 24px; }
         .box { max-width: 420px; text-align: center; background: #fff; border-radius: 20px; padding: 32px 28px; box-shadow: 0 10px 30px rgba(15, 33, 71, .08); }
