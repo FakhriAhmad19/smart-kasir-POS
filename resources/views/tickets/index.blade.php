@@ -2,9 +2,9 @@
     <x-slot name="title">Tiket {{ $stationLabel }}</x-slot>
     <x-slot name="header">Tiket {{ $stationLabel }}</x-slot>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
-        <div class="btn-group"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="flex-grow-1" style="min-width: 240px; flex-basis: 0;"><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
+        <div class="btn-group flex-shrink-0 text-nowrap"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
     </div>
     @php
         // Fingerprints the live poller compares to decide when to chime.

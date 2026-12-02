@@ -57,9 +57,12 @@
     $guide['tips'] ??= [];
 @endphp
 
+{{-- Pages whose bottom-right corner holds a key action (the POS pay button) put their own trigger in the header. --}}
+@if($floating ?? true)
 <button type="button" class="page-guide-trigger" data-bs-toggle="modal" data-bs-target="#pageGuideModal" aria-label="Buka panduan halaman" title="Panduan halaman">
     <i class="bi bi-question-circle"></i><span>Panduan</span>
 </button>
+@endif
 
 <div class="modal fade" id="pageGuideModal" tabindex="-1" aria-labelledby="pageGuideTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow rounded-4">

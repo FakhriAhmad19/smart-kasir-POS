@@ -27,7 +27,8 @@
         .cat-chips { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
         .cat-chips::-webkit-scrollbar { display: none; }
         .cat-chips .btn { border-radius: var(--radius-pill); }
-        .menu-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--paper); overflow: hidden; height: 100%; text-align: left; width: 100%; padding: 0; }
+        /* A <button> centres its content vertically; keep the photo at the top when a neighbour's long name makes the row taller. */
+        .menu-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--paper); overflow: hidden; height: 100%; text-align: left; width: 100%; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; }
         .menu-card:disabled { opacity: .5; }
         .menu-thumb { aspect-ratio: 4 / 3; background: var(--surface-200); display: flex; align-items: center; justify-content: center; font-size: 2rem; color: var(--text-muted); }
         .menu-thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -91,8 +92,8 @@
 
         @unless($isGuest)
             <section id="deliveryPanel" class="mb-3 d-none" aria-live="polite">
-                <div class="d-flex justify-content-between align-items-baseline mb-2">
-                    <h6 class="fw-bold mb-0"><i class="bi bi-bell-fill text-success me-1"></i>Siap diantar <span class="badge bg-success align-middle" id="deliveryCount">0</span></h6>
+                <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-3 row-gap-1 mb-2">
+                    <h6 class="fw-bold mb-0 text-nowrap"><i class="bi bi-bell-fill text-success me-1"></i>Siap diantar <span class="badge bg-success align-middle" id="deliveryCount">0</span></h6>
                     <small class="text-muted">Tekan <b>Sudah diantar</b> setelah sampai di meja</small>
                 </div>
                 <div id="deliveryBody"></div>

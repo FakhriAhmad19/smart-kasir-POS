@@ -331,4 +331,23 @@ class SecurityFixesTest extends TestCase
         $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
     }
+
+    public function test_login_on_a_shared_device_skips_a_page_the_new_role_cannot_open(): void
+    {
+        // Kitchen session expired on /tickets/kitchen; the barista logs in on the same tablet.
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'barista@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('tickets.index', 'barista'));
+        auth()->logout();
+
+        $this->get('/reservations')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'waiter@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('waiter.index'));
+        auth()->logout();
+
+        // A page the role may open is still honoured.
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'kitchen@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('tickets.index', 'kitchen'));
+    }
 }

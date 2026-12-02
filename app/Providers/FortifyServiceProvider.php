@@ -60,7 +60,15 @@ class FortifyServiceProvider extends ServiceProvider
                     }
                 }
 
-                return true;
+                // Pages whose access is checked in the controller, not by a can: middleware.
+                // Without this, a barista logging in on the shared tablet where the kitchen
+                // session expired on /tickets/kitchen would land on a 403.
+                return match (true) {
+                    $route->named('tickets.*') => $user->can('view-' . $route->parameter('station') . '-tickets'),
+                    $route->named('reservations.*') => $user->canAny(['process-transaction', 'view-financial-reports']),
+                    $route->named('pos.receipt*') => $user->canAny(['process-transaction', 'view-financial-reports']),
+                    default => true,
+                };
             }
         });
     }

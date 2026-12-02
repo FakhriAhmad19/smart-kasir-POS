@@ -42,6 +42,9 @@
                         <i class="bi bi-printer"></i>
                         <span id="bluetoothStatusText" class="visually-hidden">Hubungkan printer Bluetooth</span>
                     </button>
+                    <button type="button" class="btn btn-light btn-icon" data-bs-toggle="modal" data-bs-target="#pageGuideModal" title="Panduan halaman" aria-label="Buka panduan halaman">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                     <div class="dropdown">
                         <button class="user-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu akun">
                             <span class="avatar">{{ $posInitials ?: 'K' }}</span>
@@ -1184,7 +1187,7 @@
                                 <span class="badge bg-dark">#${b.queue_number ?? '-'}</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-end mt-2">
-                                <small class="text-muted"><i class="bi bi-clock me-1"></i>${minutesAgo(b.created_at)} · ${b.details_count} item</small>
+                                <small class="text-muted"><i class="bi bi-clock me-1"></i>${minutesAgo(b.created_at)} · ${Number(b.item_count ?? b.details_count) || 0} item</small>
                                 <span class="fw-bold text-primary">Rp${formatRupiah(b.total_amount)}</span>
                             </div>
                         </button>

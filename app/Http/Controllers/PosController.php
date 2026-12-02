@@ -103,6 +103,8 @@ class PosController extends Controller
     {
         $bills = Transaction::open()
             ->withCount('details')
+            // Portions, not lines: "2× Ayam" is 2 items, as on the waiter and guest screens.
+            ->withSum('details as item_count', 'quantity')
             ->orderBy('created_at')
             ->get(['id', 'invoice_number', 'order_type', 'source', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
 
