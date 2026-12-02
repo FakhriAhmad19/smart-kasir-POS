@@ -70,7 +70,7 @@
 
         <div style="font-size: 11px; margin-bottom: 8px;">
             <div style="font-weight: bold;">
-                {{ $transaction->orderTypeLabel() }}@if($transaction->table_name) · {{ $transaction->table_name }}@endif @if($transaction->online_platform) · {{ $transaction->online_platform }}@endif
+                {{ $transaction->orderTypeLabel() }}@if($transaction->table_name) · {{ $transaction->table_name }}@endif
             </div>
             @if($transaction->customer_name)
                 <div>Nama    : {{ $transaction->customer_name }}</div>
@@ -136,6 +136,16 @@
             @elseif($transaction->status === \App\Models\Transaction::STATUS_CANCELLED)
             <div style="text-align: center; font-weight: bold; margin-top: 6px;">*** DIBATALKAN ***</div>
             @else
+            @if($transaction->deposit_amount > 0)
+            <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+                <span>DP Reservasi:</span>
+                <span>-Rp{{ number_format($transaction->deposit_amount, 0, ',', '.') }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold;">
+                <span>Sisa Tagihan:</span>
+                <span>Rp{{ number_format(max(0, $transaction->amountDue()), 0, ',', '.') }}</span>
+            </div>
+            @endif
             <div style="display: flex; justify-content: space-between; margin-top: 4px;">
                 <span>Metode Bayar:</span>
                 <span style="text-transform: uppercase; font-weight: bold;">{{ $transaction->payment_method }}</span>

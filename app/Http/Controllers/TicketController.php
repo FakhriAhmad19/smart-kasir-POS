@@ -25,7 +25,7 @@ class TicketController extends Controller
 
         // Orders whose items are all ready go to the end of the board.
         $tickets = $tickets->sortBy(fn ($t) => $t->status === Transaction::STATUS_CANCELLED
-            || $t->details->every(fn ($d) => $d->quantity === 0 || $d->ticket_status === TransactionDetail::TICKET_READY) ? 1 : 0)->values();
+            || $t->details->every(fn ($d) => $d->quantity === 0 || $d->isDone()) ? 1 : 0)->values();
 
         return view('tickets.index', [
             'station' => $station,
@@ -43,13 +43,14 @@ class TicketController extends Controller
         abort_unless(
             $detail->station === $station
                 && $detail->quantity > 0 // removed lines stay cancelled
+                && $detail->ticket_status !== TransactionDetail::TICKET_SERVED // already on the guest's table
                 && $detail->transaction->created_at->gte(now()->subDay()) // same window as the board
                 && in_array($detail->transaction?->status, [Transaction::STATUS_OPEN, Transaction::STATUS_PAID], true),
             404
         );
 
         $request->validate([
-            'ticket_status' => 'required|in:' . implode(',', array_keys(TransactionDetail::TICKET_STATUSES)),
+            'ticket_status' => 'required|in:' . implode(',', TransactionDetail::STATION_STATUSES),
         ]);
 
         $detail->update(['ticket_status' => $request->ticket_status]);

@@ -17,6 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // the public HTTPS scheme instead of emitting mixed-content HTTP URLs.
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
 
+        // Already signed in and opening /login (back button, second tab): go to
+        // the user's own first screen, not /dashboard, which waiter/bar/kitchen may not open.
+        $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->homeUrl() ?? '/');
+
         $middleware->web(append: [
             \App\Http\Middleware\EnsureUserIsActive::class,
         ]);

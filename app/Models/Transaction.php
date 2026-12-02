@@ -24,7 +24,6 @@ class Transaction extends Model
         'app_shift_id',
         'order_type',
         'source',
-        'online_platform',
         'app_table_id',
         'table_name',
         'customer_name',
@@ -37,6 +36,8 @@ class Transaction extends Model
         'payment_method',
         'paid_amount',
         'change_amount',
+        'deposit_amount',
+        'app_reservation_id',
         'refunded_amount',
         'refunded_at',
         'refunded_by',
@@ -46,7 +47,6 @@ class Transaction extends Model
     public const ORDER_TYPES = [
         'dine_in' => 'Dine-in',
         'take_away' => 'Take Away',
-        'online' => 'Online',
     ];
 
     /** Where the order was entered. */
@@ -60,8 +60,6 @@ class Transaction extends Model
     public const STATUS_PAID = 'paid';
     public const STATUS_CANCELLED = 'cancelled';
 
-    public const ONLINE_PLATFORMS = ['GoFood', 'GrabFood', 'ShopeeFood', 'Lainnya'];
-
     protected $casts = [
         'queue_number' => 'integer',
         'paid_at' => 'datetime',
@@ -73,6 +71,7 @@ class Transaction extends Model
         'final_amount' => 'decimal:2',
         'paid_amount' => 'decimal:2',
         'change_amount' => 'decimal:2',
+        'deposit_amount' => 'decimal:2',
         'refunded_amount' => 'decimal:2',
         'refunded_at' => 'datetime',
     ];
@@ -122,6 +121,17 @@ class Transaction extends Model
     public function opener()
     {
         return $this->belongsTo(User::class, 'opened_by');
+    }
+
+    public function reservation()
+    {
+        return $this->belongsTo(Reservation::class, 'app_reservation_id');
+    }
+
+    /** What the guest paid at the till: the bill minus any reservation DP. */
+    public function amountDue(): float
+    {
+        return (float) $this->final_amount - (float) $this->deposit_amount;
     }
 
     public function table()

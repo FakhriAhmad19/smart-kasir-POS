@@ -19,7 +19,11 @@
         <p class="code">@yield('code')</p>
         <h1>@yield('title')</h1>
         <p>@yield('message')</p>
-        <a href="javascript:history.length > 1 ? history.back() : location.assign('/')">Kembali</a>
+        @if(rescue(fn () => auth()->check(), false, false))
+            <a href="{{ url('/home') }}">Ke halaman saya</a>
+        @else
+            <a href="javascript:history.length > 1 ? history.back() : location.assign('/')">Kembali</a>
+        @endif
     </div>
 </body>
 </html>

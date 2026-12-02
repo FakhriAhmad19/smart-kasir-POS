@@ -52,6 +52,12 @@
                     @endif
                 @endcan
 
+                @canany(['process-transaction', 'view-financial-reports'])
+                <a href="{{ route('reservations.index') }}" class="sidebar-link {{ request()->routeIs('reservations.*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar-check"></i> <span>Reservasi</span>
+                </a>
+                @endcanany
+
                 @can('take-orders')
                 <a href="{{ route('waiter.index') }}" class="sidebar-link {{ request()->routeIs('waiter.*') ? 'active' : '' }}">
                     <i class="bi bi-person-badge"></i> <span>Pesanan Waiter</span>

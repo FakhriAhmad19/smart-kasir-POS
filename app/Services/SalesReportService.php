@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Expense;
+use App\Models\Reservation;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 
@@ -68,7 +69,16 @@ class SalesReportService
 
         // Expenses & Net Profit for date range
         $totalExpenses = Expense::whereBetween('expense_date', [$startDate, $endDate])->sum('amount');
-        $netProfit = $totalProfit - $totalExpenses;
+
+        // Reservation DP kept after a cancellation or no-show is other income.
+        $forfeitedDeposits = (float) Reservation::where('deposit_status', Reservation::DEPOSIT_FORFEITED)
+            ->whereDate('closed_at', '>=', $startDate)
+            ->whereDate('closed_at', '<=', $endDate)
+            ->when($paymentMethod, fn ($q) => $q->where('deposit_method', $paymentMethod))
+            ->when($userId, fn ($q) => $q->where('created_by', $userId))
+            ->sum('deposit_amount');
+
+        $netProfit = $totalProfit - $totalExpenses + $forfeitedDeposits;
 
         return compact(
             'totalRevenue',
@@ -76,6 +86,7 @@ class SalesReportService
             'totalDiscount',
             'totalProfit',
             'totalExpenses',
+            'forfeitedDeposits',
             'netProfit'
         );
     }

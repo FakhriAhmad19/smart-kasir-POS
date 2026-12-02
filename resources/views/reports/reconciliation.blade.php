@@ -47,6 +47,7 @@
                 <h2 class="fw-extrabold text-warning m-0">Rp{{ number_format($totalCash, 0, ',', '.') }}</h2>
                 <div class="mt-3 pt-3 border-top text-muted small">
                     Penerimaan dari {{ $transactions->where('payment_method', 'cash')->count() }} transaksi tunai.
+                    @if($depositNet['cash'] != 0)<br>Termasuk DP reservasi bersih Rp{{ number_format($depositNet['cash'], 0, ',', '.') }}.@endif
                 </div>
             </div>
         </div>
@@ -66,6 +67,7 @@
                 <h2 class="fw-extrabold text-info m-0">Rp{{ number_format($totalQris, 0, ',', '.') }}</h2>
                 <div class="mt-3 pt-3 border-top text-muted small">
                     Penerimaan dari {{ $transactions->where('payment_method', 'qris')->count() }} transaksi QRIS.
+                    @if($depositNet['qris'] != 0)<br>Termasuk DP reservasi bersih Rp{{ number_format($depositNet['qris'], 0, ',', '.') }}.@endif
                 </div>
             </div>
         </div>

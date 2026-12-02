@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Reservation;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\SalesReportService;
@@ -29,6 +30,7 @@ class ReportController extends Controller
         $totalProfit = $summary['totalProfit'];
         $totalExpenses = $summary['totalExpenses'];
         $netProfit = $summary['netProfit'];
+        $forfeitedDeposits = $summary['forfeitedDeposits'];
 
         $cashiers = User::orderBy('name')->get();
 
@@ -44,6 +46,7 @@ class ReportController extends Controller
             'totalProfit',
             'totalExpenses',
             'netProfit',
+            'forfeitedDeposits',
             'cashiers',
             'cafeBreakdown'
         ));
@@ -64,9 +67,21 @@ class ReportController extends Controller
 
         $transactions = $query->latest('paid_at')->get();
 
-        $totalCash = $transactions->where('payment_method', 'cash')->sum('final_amount');
-        $totalQris = $transactions->where('payment_method', 'qris')->sum('final_amount');
-        $totalRevenue = $totalCash + $totalQris;
+        // Money received that day: what guests paid at the till (bill minus
+        // reservation DP) plus reservation DP taken, minus DP refunded.
+        $depositNet = [];
+        foreach (['cash', 'qris'] as $method) {
+            $in = Reservation::whereDate('created_at', $date)->where('deposit_method', $method)
+                ->when($userId, fn ($q) => $q->where('created_by', $userId))->sum('deposit_amount');
+            $out = Reservation::where('deposit_status', Reservation::DEPOSIT_REFUNDED)->whereDate('closed_at', $date)
+                ->where('refund_method', $method)
+                ->when($userId, fn ($q) => $q->where('closed_by', $userId))->sum('deposit_amount');
+            $depositNet[$method] = (float) $in - (float) $out;
+        }
+        $till = fn (string $method) => $transactions->where('payment_method', $method)->sum(fn ($t) => $t->amountDue());
+        $totalCash = $till('cash') + $depositNet['cash'];
+        $totalQris = $till('qris') + $depositNet['qris'];
+        $totalRevenue = $transactions->sum('final_amount');
         $totalTrxCount = $transactions->count();
 
         $cashiers = User::orderBy('name')->get();
@@ -78,6 +93,7 @@ class ReportController extends Controller
             'totalCash',
             'totalQris',
             'totalRevenue',
+            'depositNet',
             'totalTrxCount',
             'cashiers'
         ));
@@ -109,7 +125,7 @@ class ReportController extends Controller
             // Add UTF-8 BOM for Excel compatibility
             fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
 
-            fputcsv($file, ['No Invoice', 'Tanggal & Waktu', 'No Antrean', 'Tipe Pesanan', 'Meja / Platform', 'Nama Pelanggan', 'Kasir', 'Metode Bayar', 'Subtotal (Rp)', 'Diskon (Rp)', 'Total Akhir (Rp)', 'Bayar (Rp)', 'Kembali (Rp)']);
+            fputcsv($file, ['No Invoice', 'Tanggal & Waktu', 'No Antrean', 'Tipe Pesanan', 'Meja', 'Nama Pelanggan', 'Kasir', 'Metode Bayar', 'Subtotal (Rp)', 'Diskon (Rp)', 'Total Akhir (Rp)', 'Bayar (Rp)', 'Kembali (Rp)']);
 
             // Neutralise spreadsheet formulas in free-text fields (CSV injection).
             $safe = fn ($v) => is_string($v) && preg_match('/^[=+\-@\t\r]/', $v) ? "'" . $v : $v;
@@ -120,7 +136,7 @@ class ReportController extends Controller
                     ($trx->paid_at ?? $trx->created_at)->format('d/m/Y H:i:s'),
                     $trx->queue_number,
                     $trx->orderTypeLabel(),
-                    $safe($trx->table_name ?? $trx->online_platform ?? ''),
+                    $safe($trx->table_name ?? ''),
                     $safe($trx->customer_name ?? ''),
                     $safe($trx->user->name ?? '-'),
                     strtoupper($trx->payment_method),
@@ -156,8 +172,9 @@ class ReportController extends Controller
         $totalProfit = $summary['totalProfit'];
         $totalExpenses = $summary['totalExpenses'];
         $netProfit = $summary['netProfit'];
+        $forfeitedDeposits = $summary['forfeitedDeposits'];
 
-        $data = compact('transactions', 'startDate', 'endDate', 'totalRevenue', 'totalTransactions', 'totalDiscount', 'totalProfit', 'totalExpenses', 'netProfit');
+        $data = compact('transactions', 'startDate', 'endDate', 'totalRevenue', 'totalTransactions', 'totalDiscount', 'totalProfit', 'totalExpenses', 'netProfit', 'forfeitedDeposits');
 
         if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
             $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf_sales', $data)->setPaper('a4', 'portrait');

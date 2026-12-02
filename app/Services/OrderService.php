@@ -6,6 +6,7 @@ use App\Exceptions\OrderException;
 use App\Exceptions\SupervisorPinRequired;
 use App\Models\CafeTable;
 use App\Models\Product;
+use App\Models\Reservation;
 use App\Models\Shift;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
@@ -30,7 +31,7 @@ class OrderService
      * it stays an open bill.
      *
      * @param  array  $items  validated cart lines
-     * @param  array  $orderInfo  order_type, online_platform, app_table_id, table_name, customer_name
+     * @param  array  $orderInfo  order_type, app_table_id, table_name, customer_name
      * @param  array|null  $payment  method, discount, paid_amount
      */
     public function create(array $items, array $orderInfo, ?array $payment, ?int $userId, ?string $notes = null, string $source = 'kasir'): Transaction
@@ -45,6 +46,10 @@ class OrderService
                     if ($existing) {
                         throw new OrderException("{$orderInfo['table_name']} sudah punya bill terbuka ({$existing->invoice_number}). Tambahkan pesanan ke bill tersebut.");
                     }
+                }
+
+                if ($payment !== null && ReservationService::heldForTable($orderInfo['app_table_id'] ?? null)) {
+                    throw new OrderException("{$orderInfo['table_name']} punya DP reservasi. Simpan pesanan dengan Bayar Nanti, lalu bayar dari bill agar DP terpotong otomatis.");
                 }
 
                 [$lines, $subtotal] = $this->buildLines($items);
@@ -98,7 +103,6 @@ class OrderService
             if (! $existing) {
                 return $this->create($items, [
                     'order_type' => 'dine_in',
-                    'online_platform' => null,
                     'app_table_id' => $table->id,
                     'table_name' => $table->name,
                     'customer_name' => $customerName,
@@ -149,11 +153,27 @@ class OrderService
             return DB::transaction(function () use ($bill, $payment, $userId, $splitLines) {
                 $bill = $this->lockOpenBill($bill);
 
+                // A seated reservation's DP is used on the first payment from its table.
+                $reservation = ReservationService::heldForTable($bill->app_table_id, lock: true);
+                if ($reservation && (int) ($payment['reservation_id'] ?? 0) !== $reservation->id) {
+                    throw new OrderException("Meja ini punya DP reservasi {$reservation->customer_name} (Rp" . number_format((float) $reservation->deposit_amount, 0, ',', '.') . '). Muat ulang bill agar DP ikut terpotong.');
+                }
+
                 $target = $splitLines !== null && ! $this->coversWholeBill($bill, $splitLines)
                     ? $this->splitOff($bill, $splitLines, $userId)
                     : $bill;
 
-                $this->settle($target, $payment, $userId);
+                $this->settle($target, $payment, $userId, $reservation);
+
+                if ($reservation) {
+                    $reservation->update([
+                        'status' => Reservation::STATUS_COMPLETED,
+                        'deposit_status' => Reservation::DEPOSIT_APPLIED,
+                        'app_transaction_id' => $target->id,
+                        'closed_at' => now(),
+                        'closed_by' => $userId,
+                    ]);
+                }
 
                 return $target;
             });
@@ -367,7 +387,7 @@ class OrderService
     }
 
     /** Apply discount + payment and mark the transaction as paid. */
-    private function settle(Transaction $trx, array $payment, int $userId): void
+    private function settle(Transaction $trx, array $payment, int $userId, ?Reservation $reservation = null): void
     {
         $this->recalculate($trx);
         $total = (float) $trx->total_amount;
@@ -381,15 +401,26 @@ class OrderService
         $pricing = $this->calculateCharges($total, $discount);
         $final = $pricing['final'];
 
-        if ($payment['method'] === 'qris') {
-            $paid = $final;
+        // The guest only pays what the reservation DP does not cover.
+        $deposit = $reservation ? (float) $reservation->deposit_amount : 0.0;
+        $due = $final - $deposit;
+        $method = $payment['method'];
+
+        if ($due <= 0 && $deposit > 0) {
+            // DP covers the bill: nothing to collect, any excess DP is returned in cash.
+            $method = 'cash';
+            $paid = 0.0;
+            $change = -$due;
+        } elseif ($method === 'qris') {
+            $paid = $due;
             $change = 0;
         } else {
             $paid = (float) $payment['paid_amount'];
-            if ($paid < $final) {
-                throw new OrderException('Nominal pembayaran Tunai (Rp' . number_format($paid, 0, ',', '.') . ') kurang dari total belanja (Rp' . number_format($final, 0, ',', '.') . ').');
+            if ($paid < $due) {
+                $label = $deposit > 0 ? 'sisa tagihan setelah DP' : 'total belanja';
+                throw new OrderException('Nominal pembayaran Tunai (Rp' . number_format($paid, 0, ',', '.') . ") kurang dari {$label} (Rp" . number_format($due, 0, ',', '.') . ').');
             }
-            $change = $paid - $final;
+            $change = $paid - $due;
         }
 
         // Money goes into the drawer of the cashier who takes the payment.
@@ -404,9 +435,11 @@ class OrderService
             'tax_amount' => $pricing['tax'],
             'service_charge_amount' => $pricing['service'],
             'final_amount' => $final,
-            'payment_method' => $payment['method'],
+            'payment_method' => $method,
             'paid_amount' => $paid,
             'change_amount' => $change,
+            'deposit_amount' => $deposit,
+            'app_reservation_id' => $reservation?->id,
         ]);
     }
 
@@ -454,7 +487,6 @@ class OrderService
             'split_from_id' => $bill->id,
             'order_type' => $bill->order_type,
             'source' => $bill->source,
-            'online_platform' => $bill->online_platform,
             'app_table_id' => $bill->app_table_id,
             'table_name' => $bill->table_name,
             'customer_name' => $bill->customer_name,

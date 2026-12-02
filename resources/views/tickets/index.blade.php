@@ -43,14 +43,14 @@
                         @endif
                         @foreach($ticket->details as $detail)
                             @php $lineCancelled = $ticketCancelled || $detail->quantity === 0; @endphp
-                            <div class="border-top py-2 {{ ! $lineCancelled && $detail->ticket_status === 'ready' ? 'opacity-50' : '' }}">
+                            <div class="border-top py-2 {{ ! $lineCancelled && $detail->isDone() ? 'opacity-50' : '' }}">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     @if($lineCancelled)
                                         <span class="fw-bold text-danger text-decoration-line-through">{{ $detail->quantity ?: $detail->voided_quantity }}× {{ $detail->product->name ?? 'Produk' }}</span>
                                         <span class="badge bg-danger">Dibatalkan</span>
                                     @else
                                         <span class="fw-bold">{{ $detail->quantity }}× {{ $detail->product->name ?? 'Produk' }}</span>
-                                        <span class="badge {{ $detail->ticket_status === 'ready' ? 'bg-success' : ($detail->ticket_status === 'preparing' ? 'bg-warning text-dark' : 'bg-secondary') }}">
+                                        <span class="badge {{ $detail->isDone() ? 'bg-success' : ($detail->ticket_status === 'preparing' ? 'bg-warning text-dark' : 'bg-secondary') }}">
                                             {{ \App\Models\TransactionDetail::TICKET_STATUSES[$detail->ticket_status] ?? 'Menunggu' }}
                                         </span>
                                     @endif
@@ -69,8 +69,10 @@
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="preparing"><button class="btn btn-sm btn-outline-warning">Mulai</button></form>
                                     @elseif($detail->ticket_status === 'preparing')
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="ready"><button class="btn btn-sm btn-success">Siap</button></form>
-                                    @else
+                                    @elseif($detail->ticket_status === 'ready')
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="pending"><button class="btn btn-sm btn-outline-secondary">Kembalikan</button></form>
+                                    @else
+                                        <small class="text-success"><i class="bi bi-check2-all me-1"></i>Sudah diantar ke meja</small>
                                     @endif
                                 </div>
                                 @endunless

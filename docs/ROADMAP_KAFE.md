@@ -72,10 +72,9 @@ Hampir setiap minuman kafe punya pilihan. Dibutuhkan:
 - Item yang sama dengan modifier berbeda tampil sebagai baris terpisah di keranjang dan struk.
 
 ### 2. Tipe Pesanan, Meja, Nama Pelanggan & Nomor Antrean — ✅ Selesai (21 Nov 2026)
-- Tipe pesanan: **Dine-in / Take Away / Online** (GoFood, GrabFood, ShopeeFood).
+- Tipe pesanan: **Dine-in / Take Away**.
 - Input **nama pelanggan** (untuk dipanggil / ditulis di cup) atau **nomor meja** sederhana (opsional).
 - **Nomor antrean** otomatis yang reset setiap hari, dicetak di struk.
-- Harga berbeda untuk pesanan online (karena potongan komisi aplikasi) — opsional.
 
 ### 3. Layar Barista / Tiket Pesanan — ✅ Selesai (21 Nov 2026)
 - Setelah pembayaran, pesanan otomatis masuk ke **layar tiket** dan dipisahkan per **station**: Barista (minuman) atau Kitchen (makanan).
@@ -106,7 +105,7 @@ Kafe menjual minuman racikan, bukan barang jadi. Untuk tahap ini tersedia:
 - Modul stok masuk dan penyesuaian stok yang sudah ada dapat digunakan ulang untuk bahan baku.
 
 ### 6. Open Bill (bayar nanti) — ✅ Selesai (21 Nov 2026)
-- Tombol **Bayar Nanti** menyimpan pesanan sebagai bill terbuka per meja (dine-in) atau per nama pelanggan (take away / online). Stok langsung berkurang dan nomor antrean keluar.
+- Tombol **Bayar Nanti** menyimpan pesanan sebagai bill terbuka per meja (dine-in) atau per nama pelanggan (take away). Stok langsung berkurang dan nomor antrean keluar.
 - Satu meja hanya boleh punya satu bill terbuka; memilih meja yang terisi menawarkan **tambah pesanan ke bill tersebut**.
 - Tombol **Bill Terbuka** menampilkan semua bill (meja, total, lama duduk) untuk tambah pesanan, cetak bill sementara, bayar, atau batalkan (alasan wajib, stok dikembalikan).
 - **Split bill**: bayar sebagian item/jumlah; sisanya tetap terbuka.
@@ -125,7 +124,7 @@ Kafe menjual minuman racikan, bukan barang jadi. Untuk tahap ini tersedia:
 
 ### 9. Laporan Khusus Kafe — ✅ Core selesai (21 Nov 2026)
 - Menu terlaris dan modifier paling sering dipilih.
-- Penjualan per jam, jumlah item/cup terjual, dan tipe pesanan dine-in/take away/online.
+- Penjualan per jam, jumlah item/cup terjual, dan tipe pesanan dine-in/take away.
 - Omset, jumlah transaksi, diskon, laba, dan beban tetap tersedia.
 - Laporan void/refund tercatat melalui status dan alasan transaksi/item.
 - Pemakaian bahan baku vs penjualan masih menunggu fitur resep.

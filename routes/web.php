@@ -11,6 +11,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RawMaterialController;
 use App\Http\Controllers\RefundController;
+use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TableOrderController;
 use App\Http\Controllers\TicketController;
@@ -81,6 +82,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/waiter', [TableOrderController::class, 'waiter'])->name('waiter.index');
         Route::post('/waiter/orders', [TableOrderController::class, 'waiterStore'])->name('waiter.orders.store');
         Route::get('/waiter/tables', [TableOrderController::class, 'waiterTables'])->name('waiter.tables');
+        Route::post('/waiter/served', [TableOrderController::class, 'waiterServe'])->name('waiter.served');
+    });
+
+    // Table reservations with a mandatory deposit (kasir & admin; owner may view)
+    Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
+    Route::get('/reservations/{reservation}/receipt', [ReservationController::class, 'receipt'])->name('reservations.receipt');
+    Route::middleware('can:process-transaction')->prefix('reservations')->name('reservations.')->group(function () {
+        Route::post('/', [ReservationController::class, 'store'])->name('store');
+        Route::put('/{reservation}', [ReservationController::class, 'update'])->name('update');
+        Route::post('/{reservation}/seat', [ReservationController::class, 'seat'])->name('seat');
+        Route::post('/{reservation}/no-show', [ReservationController::class, 'noShow'])->name('no_show');
+        Route::post('/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('cancel');
     });
 
     // Shift Management

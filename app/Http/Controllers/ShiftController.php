@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Shift;
-use App\Models\Transaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -68,18 +67,14 @@ class ShiftController extends Controller
             return redirect()->route('shifts.index')->with('error', 'Tidak ada shift aktif yang perlu ditutup.');
         }
 
-        // Calculate sales recorded against this specific shift
-        $cashSales = Transaction::paid()->where('app_shift_id', $activeShift->id)
-            ->where('payment_method', 'cash')
-            ->sum('final_amount');
+        $money = $activeShift->moneySummary();
+        $cashSales = $money['cash_sales'];
+        $qrisSales = $money['qris_sales'];
+        $depositCash = $money['deposit_cash'];
+        $depositQris = $money['deposit_qris'];
+        $expectedEndingCash = $money['expected_cash'];
 
-        $qrisSales = Transaction::paid()->where('app_shift_id', $activeShift->id)
-            ->where('payment_method', 'qris')
-            ->sum('final_amount');
-
-        $expectedEndingCash = $activeShift->starting_cash + $cashSales;
-
-        return view('shifts.close', compact('activeShift', 'cashSales', 'qrisSales', 'expectedEndingCash'));
+        return view('shifts.close', compact('activeShift', 'cashSales', 'qrisSales', 'depositCash', 'depositQris', 'expectedEndingCash'));
     }
 
     public function close(Request $request)
@@ -94,22 +89,17 @@ class ShiftController extends Controller
             ->firstOrFail();
 
         DB::transaction(function () use ($activeShift, $request) {
-            $cashSales = Transaction::paid()->where('app_shift_id', $activeShift->id)
-                ->where('payment_method', 'cash')
-                ->sum('final_amount');
-
-            $qrisSales = Transaction::paid()->where('app_shift_id', $activeShift->id)
-                ->where('payment_method', 'qris')
-                ->sum('final_amount');
-
-            $expectedEndingCash = $activeShift->starting_cash + $cashSales;
+            $money = $activeShift->moneySummary();
+            $expectedEndingCash = $money['expected_cash'];
             $actualEndingCash = (float) $request->actual_ending_cash;
             $difference = $actualEndingCash - $expectedEndingCash;
 
             $activeShift->update([
                 'end_time' => now(),
-                'total_cash_sales' => $cashSales,
-                'total_qris_sales' => $qrisSales,
+                'total_cash_sales' => $money['cash_sales'],
+                'total_qris_sales' => $money['qris_sales'],
+                'deposit_cash_net' => $money['deposit_cash'],
+                'deposit_qris_net' => $money['deposit_qris'],
                 'expected_ending_cash' => $expectedEndingCash,
                 'actual_ending_cash' => $actualEndingCash,
                 'cash_difference' => $difference,

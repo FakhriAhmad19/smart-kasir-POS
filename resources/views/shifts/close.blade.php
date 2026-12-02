@@ -28,6 +28,14 @@
                                 <h4 class="fw-bold text-info m-0">Rp{{ number_format($qrisSales, 0, ',', '.') }}</h4>
                             </div>
                         </div>
+                        @if($depositCash != 0 || $depositQris != 0)
+                        <div class="col-12">
+                            <div class="p-3 bg-light rounded-3 d-flex flex-wrap justify-content-between gap-2">
+                                <small class="text-muted"><i class="bi bi-bookmark-check me-1"></i>DP reservasi (diterima − dikembalikan)</small>
+                                <span class="small">Tunai <b class="{{ $depositCash < 0 ? 'text-danger' : 'text-success' }}">{{ $depositCash < 0 ? '-' : '+' }}Rp{{ number_format(abs($depositCash), 0, ',', '.') }}</b> · QRIS <b>Rp{{ number_format($depositQris, 0, ',', '.') }}</b></span>
+                            </div>
+                        </div>
+                        @endif
                         <div class="col-md-6">
                             <div class="p-3 bg-primary bg-opacity-10 rounded-3 border border-primary">
                                 <small class="text-primary fw-semibold d-block mb-1">Uang Fisik Wajib Ada di Laci</small>

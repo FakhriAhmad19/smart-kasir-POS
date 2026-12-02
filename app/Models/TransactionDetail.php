@@ -35,12 +35,24 @@ class TransactionDetail extends Model
     public const TICKET_PENDING = 'pending';
     public const TICKET_PREPARING = 'preparing';
     public const TICKET_READY = 'ready';
+    /** Set by the waiter once the item is on the guest's table. */
+    public const TICKET_SERVED = 'served';
 
     public const TICKET_STATUSES = [
         self::TICKET_PENDING => 'Menunggu',
         self::TICKET_PREPARING => 'Dikerjakan',
         self::TICKET_READY => 'Siap',
+        self::TICKET_SERVED => 'Diantar',
     ];
+
+    /** Statuses the kitchen/bar board may set; "served" belongs to the waiter. */
+    public const STATION_STATUSES = [self::TICKET_PENDING, self::TICKET_PREPARING, self::TICKET_READY];
+
+    /** Nothing left for the kitchen/bar to do on this line. */
+    public function isDone(): bool
+    {
+        return in_array($this->ticket_status, [self::TICKET_READY, self::TICKET_SERVED], true);
+    }
 
     protected $casts = [
         'purchase_price' => 'decimal:2',
