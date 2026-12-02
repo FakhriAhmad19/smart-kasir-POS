@@ -55,7 +55,9 @@ class TicketController extends Controller
 
         $detail->update(['ticket_status' => $request->ticket_status]);
 
-        return back()->with('success', 'Status tiket diperbarui.');
+        // A small self-closing toast: a blocking "OK" dialog after every tap slows the
+        // station down and covers the next ticket's button.
+        return back()->with('toast', 'Status tiket diperbarui.');
     }
 
 }

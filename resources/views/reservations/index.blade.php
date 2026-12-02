@@ -66,7 +66,7 @@
                                         <div class="small fst-italic text-warning-emphasis mt-1">* {{ $r->notes }}</div>
                                     @endif
                                     <div class="small mt-1">
-                                        DP <b>{{ $rp($r->deposit_amount) }}</b> ({{ strtoupper($r->deposit_method) }})
+                                        DP <b>{{ $rp($r->deposit_amount) }}</b> ({{ $r->depositMethodLabel() }})
                                         · <span class="{{ $r->deposit_status === 'held' ? 'text-primary' : ($r->deposit_status === 'applied' ? 'text-success' : 'text-danger') }}">{{ $r->depositLabel() }}</span>
                                         @if($r->transaction) · bill {{ $r->transaction->invoice_number }} @endif
                                         @if($r->cancel_reason) · alasan: {{ $r->cancel_reason }} @endif

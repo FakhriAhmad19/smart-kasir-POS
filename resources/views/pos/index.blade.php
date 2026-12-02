@@ -178,7 +178,7 @@
                                 <optgroup label="{{ $area }}">
                                     @foreach($areaTables as $table)
                                         @php $rsv = $reservations->get($table->id); @endphp
-                                        <option value="{{ $table->id }}">{{ $table->name }}{{ $rsv ? ' · Reservasi ' . $rsv->reserved_at->format('H:i') . ' (' . $rsv->customer_name . ')' : '' }}</option>
+                                        <option value="{{ $table->id }}">{{ $table->name }}{{ $rsv ? ($rsv->status === \App\Models\Reservation::STATUS_SEATED ? ' · Tamu reservasi datang (' : ' · Reservasi ' . $rsv->reserved_at->format('H:i') . ' (') . $rsv->customer_name . ')' : '' }}</option>
                                     @endforeach
                                 </optgroup>
                             @endforeach
@@ -236,11 +236,18 @@
                     <i class="bi bi-clock-history"></i><span class="ms-2">Bayar Nanti</span>
                 </button>
                 <button type="button" class="btn btn-primary btn-pay flex-grow-1" id="btnOpenPayment" disabled>
-                    <i class="bi bi-wallet2 me-2"></i> Bayar
+                    <i class="bi bi-wallet2 me-2"></i> Bayar Sekarang
                 </button>
             </div>
         </div>
     </aside>
+
+    <div class="pos-cart-jump d-lg-none d-none" id="cartJump">
+        <button type="button" class="btn btn-primary btn-touch w-100 d-flex justify-content-between align-items-center shadow" id="cartJumpBtn" aria-label="Lihat pesanan dan bayar">
+            <span><i class="bi bi-bag me-2"></i><span id="cartJumpCount">0 item</span></span>
+            <span class="fw-bold"><span id="cartJumpTotal">Rp0</span><i class="bi bi-chevron-down ms-2"></i></span>
+        </button>
+    </div>
 
     <!-- Modal: Open Bills list -->
     <div class="modal fade" id="billsModal" tabindex="-1" aria-hidden="true">
@@ -880,7 +887,8 @@
                 document.getElementById('displayDiscount').innerText = '-Rp' + formatRupiah(Math.min(discountAmount, subtotal));
 
                 const payBtn = document.getElementById('btnOpenPayment');
-                payBtn.innerHTML = '<i class="bi bi-wallet2 me-2"></i> Bayar' + (cart.length ? ' · Rp' + formatRupiah(finalTotal) : '');
+                // The total is shown large right above; repeating it here wrapped the button onto two lines.
+                payBtn.innerHTML = '<i class="bi bi-wallet2 me-2"></i> Bayar Sekarang';
                 document.getElementById('payModalTotal').innerText = 'Rp' + formatRupiah(finalTotal);
                 document.getElementById('qrisModalTotal').innerText = 'Rp' + formatRupiah(finalTotal);
                 const count = cart.reduce((sum, i) => sum + i.quantity, 0);
@@ -890,8 +898,28 @@
                 if (discountAmount > 0) extras.push('diskon Rp' + formatRupiah(Math.min(discountAmount, subtotal)));
                 document.getElementById('payModalInfo').innerText = count + ' item' + (extras.length ? ' · ' + extras.join(' · ') : '');
 
+                document.getElementById('cartJumpCount').innerText = count + ' item';
+                document.getElementById('cartJumpTotal').innerText = 'Rp' + formatRupiah(finalTotal);
+                syncCartJump();
+
                 calculateChange();
             }
+
+            // Below 992px the cart sits under the whole menu: a bottom bar shows the
+            // total and jumps to the cart, hidden while the cart itself is in view.
+            var cartPanelVisible = false; // var: renderTotals() may run before this line during start-up
+            function syncCartJump() {
+                document.getElementById('cartJump').classList.toggle('d-none', cart.length === 0 || cartPanelVisible);
+            }
+            if ('IntersectionObserver' in window) {
+                new IntersectionObserver(entries => {
+                    cartPanelVisible = entries[0].isIntersecting;
+                    syncCartJump();
+                }).observe(document.getElementById('cartContainer'));
+            }
+            document.getElementById('cartJumpBtn').addEventListener('click', () => {
+                document.querySelector('.pos-cart-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
 
             function calculateChange() {
                 const finalTotal = getFinalTotal();
@@ -975,6 +1003,8 @@
             function syncOrderTypeUi() {
                 const type = getOrderType();
                 document.getElementById('tableWrap').classList.toggle('d-none', type !== 'dine_in');
+                // Without the table picker the name field takes the whole row.
+                document.getElementById('customerWrap').className = type === 'dine_in' ? 'col-6' : 'col-12';
                 const hint = document.getElementById('noTableHint');
                 if (hint) hint.classList.toggle('d-none', type !== 'dine_in');
             }
@@ -1152,13 +1182,61 @@
                 return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + ' (' + type + ')' + source;
             }
 
+            // Subtitle for a bill card whose title already shows the table / name.
+            function billMeta(b) {
+                const type = { dine_in: 'Dine-in', take_away: 'Take Away' }[b.order_type] || '';
+                const source = { waiter: 'via Waiter', qr: 'via QR Meja' }[b.source] || 'Kasir';
+                return [b.table_name ? b.customer_name : '', type, source].filter(Boolean).join(' · ');
+            }
+
             function minutesAgo(iso) {
                 const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
                 return m < 60 ? m + ' mnt' : Math.floor(m / 60) + ' j ' + (m % 60) + ' mnt';
             }
 
-            function refreshBills() {
+            // Last seen item count per open bill. Only the background poll announces
+            // changes, so the cashier's own actions (which refresh right away) stay quiet.
+            let seenBills = null;
+
+            function announceBillChanges(bills) {
+                if (seenBills === null) return;
+                const notices = [];
+                bills.forEach(b => {
+                    if (!['waiter', 'qr'].includes(b.source)) return;
+                    const count = Number(b.item_count) || 0;
+                    const name = b.table_name || b.customer_name || ('#' + b.queue_number);
+                    const via = b.source === 'qr' ? 'QR Meja' : 'Waiter';
+                    if (!seenBills.has(b.id)) notices.push({ id: b.id, text: `Pesanan baru · ${name} (#${b.queue_number}, via ${via})` });
+                    else if (count > seenBills.get(b.id)) notices.push({ id: b.id, text: `Tambahan pesanan · ${name} (via ${via})` });
+                });
+                if (!notices.length) return;
+
+                const btn = document.getElementById('btnOpenBills');
+                btn.classList.remove('bills-pulse');
+                void btn.offsetWidth; // restart the animation
+                btn.classList.add('bills-pulse');
+
+                const first = notices[0];
+                Swal.fire({
+                    toast: true, position: 'top-end', icon: 'info', timer: 8000, timerProgressBar: true, showConfirmButton: false,
+                    // titleText, not title: guest-typed names must not be parsed as HTML.
+                    titleText: notices.length > 1 ? `${notices.length} pesanan baru/tambahan masuk` : first.text,
+                    text: 'Ketuk untuk melihat bill.',
+                    didOpen: el => {
+                        el.style.cursor = 'pointer';
+                        el.addEventListener('click', () => {
+                            Swal.close();
+                            if (notices.length > 1) document.getElementById('btnOpenBills').click();
+                            else openBillDetail(first.id);
+                        });
+                    },
+                });
+            }
+
+            function refreshBills(announce = false) {
                 return api(billsUrl).then(data => {
+                    if (announce) announceBillChanges(data.bills);
+                    seenBills = new Map(data.bills.map(b => [b.id, Number(b.item_count) || 0]));
                     openBills = data.bills;
                     document.getElementById('openBillCount').innerText = openBills.length;
 
@@ -1182,7 +1260,7 @@
                             <div class="d-flex justify-content-between align-items-start gap-2">
                                 <div class="min-w-0">
                                     <div class="fw-bold text-truncate">${escapeHtml(b.table_name || b.customer_name || b.invoice_number)}</div>
-                                    <small class="text-muted d-block text-truncate">${escapeHtml(billLabel(b))}</small>
+                                    <small class="text-muted d-block">${escapeHtml(billMeta(b))}</small>
                                 </div>
                                 <span class="badge bg-dark">#${b.queue_number ?? '-'}</span>
                             </div>
@@ -1599,7 +1677,7 @@
 
             // Poll periodically for near real-time remaining stock.
             setInterval(refreshStocks, 15000);
-            setInterval(refreshBills, 15000);
+            setInterval(() => refreshBills(true), 15000);
 
             // Web Bluetooth Thermal Printer Connection State
             let bluetoothDevice = null;

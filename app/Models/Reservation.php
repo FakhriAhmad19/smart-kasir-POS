@@ -112,15 +112,26 @@ class Reservation extends Model
         return self::DEPOSIT_STATUSES[$this->deposit_status] ?? $this->deposit_status;
     }
 
+    public function depositMethodLabel(): string
+    {
+        return ['cash' => 'Tunai', 'qris' => 'QRIS'][$this->deposit_method] ?? (string) $this->deposit_method;
+    }
+
     /**
-     * Booked reservations shown on the table pickers (POS, waiter): from an
-     * hour late to three hours ahead, keyed by table id.
+     * Reservations shown on the table pickers (POS, waiter), keyed by table id:
+     * booked ones from an hour late to three hours ahead, and today's seated
+     * guests (a seated guest wins over a later booking on the same table).
      */
     public static function upcomingByTable(): \Illuminate\Support\Collection
     {
-        return self::where('status', self::STATUS_BOOKED)
-            ->whereNotNull('app_table_id')
-            ->whereBetween('reserved_at', [now()->subHour(), now()->addHours(3)])
+        return self::whereNotNull('app_table_id')
+            ->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('status', self::STATUS_BOOKED)
+                    ->whereBetween('reserved_at', [now()->subHour(), now()->addHours(3)]))
+                // Guest already arrived but nothing ordered yet: the table is taken, not free.
+                ->orWhere(fn ($q) => $q->where('status', self::STATUS_SEATED)
+                    ->whereDate('reserved_at', today())))
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [self::STATUS_SEATED])
             ->orderBy('reserved_at')
             ->get()
             ->unique('app_table_id')

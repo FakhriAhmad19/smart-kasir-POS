@@ -4,7 +4,8 @@
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="flex-grow-1" style="min-width: 240px; flex-basis: 0;"><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
-        <div class="btn-group flex-shrink-0 text-nowrap"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
+        {{-- Station switch only when the user may open both screens (admin); a barista or kitchen account would get a 403. --}}
+        <div class="btn-group flex-shrink-0 text-nowrap">@if(auth()->user()->can('view-barista-tickets') && auth()->user()->can('view-kitchen-tickets'))<a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a>@endif<button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
     </div>
     @php
         // Fingerprints the live poller compares to decide when to chime.
@@ -133,32 +134,38 @@
 
         const parse = (el, key) => { try { return JSON.parse(el.dataset[key] || '[]'); } catch (_) { return []; } };
 
+        // Swap in the board from a freshly rendered page; chime for new or cancelled orders.
+        // Returns false when the page has no board (e.g. the login page after the session expired).
+        function applyBoard(html) {
+            const next = new DOMParser().parseFromString(html, 'text/html').getElementById('ticketBoard');
+            if (!next) return false;
+
+            const current = board();
+            const oldActive = new Set(parse(current, 'active'));
+            const oldCancelled = new Set(parse(current, 'cancelled'));
+            const added = parse(next, 'active').filter(id => !oldActive.has(id));
+            const cancelled = parse(next, 'cancelled').filter(k => !oldCancelled.has(k));
+
+            if (current.innerHTML !== next.innerHTML) {
+                current.replaceWith(next);
+            }
+            if (cancelled.length) {
+                chime([392, 330, 262], 'square');
+                document.title = '(Batal!) ' + baseTitle;
+            } else if (added.length) {
+                chime([660, 880]);
+                document.title = '(Baru) ' + baseTitle;
+            }
+            return true;
+        }
+
         async function poll() {
             if (busy || document.querySelector('form[data-submitting]')) return;
             busy = true;
             try {
                 const res = await fetch(location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
                 if (!res.ok || res.redirected) return; // e.g. session expired → leave the board as is
-                const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-                const next = doc.getElementById('ticketBoard');
-                if (!next) return;
-
-                const current = board();
-                const oldActive = new Set(parse(current, 'active'));
-                const oldCancelled = new Set(parse(current, 'cancelled'));
-                const added = parse(next, 'active').filter(id => !oldActive.has(id));
-                const cancelled = parse(next, 'cancelled').filter(k => !oldCancelled.has(k));
-
-                if (current.innerHTML !== next.innerHTML) {
-                    current.replaceWith(next);
-                }
-                if (cancelled.length) {
-                    chime([392, 330, 262], 'square');
-                    document.title = '(Batal!) ' + baseTitle;
-                } else if (added.length) {
-                    chime([660, 880]);
-                    document.title = '(Baru) ' + baseTitle;
-                }
+                applyBoard(await res.text());
             } catch (_) {
                 // Network hiccup: try again on the next tick.
             } finally {
@@ -166,7 +173,25 @@
             }
         }
 
-        document.addEventListener('submit', e => e.target.setAttribute('data-submitting', '1'));
+        // Mulai / Siap / Kembalikan update in place: a full page reload would jump the
+        // station back to the top of a long board after every tap.
+        document.addEventListener('submit', async e => {
+            const form = e.target;
+            if (!board().contains(form)) return;
+            e.preventDefault();
+            if (form.hasAttribute('data-submitting')) return;
+            form.setAttribute('data-submitting', '1');
+            form.querySelector('button')?.setAttribute('disabled', 'disabled');
+            try {
+                // The server answers with a redirect back to this board, which fetch follows.
+                const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!res.ok || !applyBoard(await res.text())) throw new Error('fallback');
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Status tiket diperbarui.', showConfirmButton: false, timer: 1500, timerProgressBar: true });
+            } catch (_) {
+                // Expired session, CSRF mismatch or network trouble: reload so the page shows why.
+                location.reload();
+            }
+        });
         document.addEventListener('click', () => { document.title = baseTitle; });
         renderToggle();
         setInterval(poll, POLL_MS);

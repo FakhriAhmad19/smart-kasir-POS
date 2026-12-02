@@ -52,6 +52,12 @@ class OrderService
                     throw new OrderException("{$orderInfo['table_name']} punya DP reservasi. Simpan pesanan dengan Bayar Nanti, lalu bayar dari bill agar DP terpotong otomatis.");
                 }
 
+                // Reservation guest at this table: name the bill after them so the
+                // cashier recognises the bill the DP will be deducted from.
+                if (empty($orderInfo['customer_name'])) {
+                    $orderInfo['customer_name'] = ReservationService::heldForTable($orderInfo['app_table_id'] ?? null)?->customer_name;
+                }
+
                 [$lines, $subtotal] = $this->buildLines($items);
                 [$invoice, $queue] = $this->nextNumbers();
 

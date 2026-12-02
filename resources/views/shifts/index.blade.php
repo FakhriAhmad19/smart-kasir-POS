@@ -30,12 +30,12 @@
                             </div>
                         </div>
 
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-column flex-sm-row gap-2">
                             <a href="{{ route('pos.index') }}" class="btn btn-primary px-4 btn-touch shadow-sm">
                                 <i class="bi bi-calculator me-1"></i> Masuk Layar POS
                             </a>
                             <a href="{{ route('shifts.close_form') }}" class="btn btn-warning px-4 btn-touch fw-bold">
-                                <i class="bi bi-box-arrow-right me-1"></i> Tutup Shift Kasir (Close Shift)
+                                <i class="bi bi-box-arrow-right me-1"></i> Tutup Shift Kasir
                             </a>
                         </div>
                     @else

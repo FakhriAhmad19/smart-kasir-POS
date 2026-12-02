@@ -204,4 +204,28 @@ class ReservationTest extends TestCase
 
         $this->actingAs($this->kasir)->get('/pos')->assertOk()->assertSee('Reservasi ' . now()->addHour()->format('H:i') . ' (Budi)', false);
     }
+
+    public function test_seated_guest_keeps_the_table_taken_before_ordering(): void
+    {
+        $this->openShiftFor($this->kasir);
+        $this->book(['reserved_at' => now()->addHour()->format('Y-m-d\TH:i')]);
+        $r = Reservation::latest('id')->firstOrFail();
+        $this->actingAs($this->kasir)->post("/reservations/{$r->id}/seat")->assertSessionHas('success');
+
+        // No bill yet, but the waiter must not see the table as free.
+        $row = collect($this->actingAs($this->demoUser('waiter@smartkasir.com'))->getJson('/waiter/tables')->json('tables'))
+            ->firstWhere('id', $this->table->id);
+        $this->assertNull($row['bill']);
+        $this->assertTrue($row['reservation']['seated']);
+        $this->assertSame('Budi', $row['reservation']['name']);
+
+        $this->actingAs($this->kasir)->get('/pos')->assertOk()->assertSee('Tamu reservasi datang (Budi)', false);
+
+        // The waiter leaves the name empty: the bill still carries the guest's name.
+        $this->actingAs($this->demoUser('waiter@smartkasir.com'))->postJson('/waiter/orders', [
+            'table_id' => $this->table->id,
+            'items' => [['id' => $this->product()->id, 'quantity' => 1]],
+        ])->assertOk();
+        $this->assertSame('Budi', Transaction::open()->where('app_table_id', $this->table->id)->value('customer_name'));
+    }
 }

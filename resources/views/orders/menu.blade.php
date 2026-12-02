@@ -50,6 +50,8 @@
         .prog-steps span.half { background: #f59e0b; }
         .delivery-card { border-left: 4px solid var(--brand-success); }
         .delivery-card + .delivery-card { margin-top: .5rem; }
+        /* Sections we scroll to must land below the sticky header, not under it. */
+        #deliveryPanel, #tableMap { scroll-margin-top: 76px; }
     </style>
 </head>
 <body class="order-body">
@@ -385,11 +387,32 @@
         };
         const isDone = i => i.status === 'ready' || i.status === 'served';
 
+        let shownOrder = null;
+
         function renderProgress(order) {
             const box = document.getElementById('orderProgress');
             if (!box) return;
-            box.classList.toggle('d-none', !order);
-            if (!order) return;
+            // The status endpoint stops returning a bill once the cashier closes it; tell the
+            // guest still on this page instead of silently dropping the tracker.
+            // (A paid bill drops off once its items are ready; an open one once the cashier closes it.)
+            if (!order && shownOrder) {
+                const queue = shownOrder.queue_number ?? '-';
+                document.getElementById('orderProgressBody').innerHTML = `
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-check-circle-fill text-success fs-4"></i>
+                        <div><div class="fw-bold">${shownOrder.paid ? `Pesanan antrean #${queue} sudah siap & lunas.` : `Bill antrean #${queue} sudah ditutup kasir.`}</div>
+                        <small class="text-muted">Terima kasih! Mau pesan lagi? Pilih menu di bawah.</small></div>
+                    </div>`;
+                shownOrder = null;
+                return;
+            }
+            if (!order) {
+                // Keep a closed-bill note on screen; hide only when nothing was ever shown.
+                if (!document.getElementById('orderProgressBody').innerHTML.trim()) box.classList.add('d-none');
+                return;
+            }
+            shownOrder = order;
+            box.classList.remove('d-none');
             const total = order.items.length;
             const ready = order.items.filter(isDone).length;
             const cooking = order.items.filter(i => i.status === 'preparing').length;
@@ -448,7 +471,7 @@
         function renderTableMap() {
             const body = document.getElementById('tableMapBody');
             if (!body) return;
-            const busy = tables.filter(t => t.bill).length;
+            const busy = tables.filter(t => t.bill || t.reservation?.seated).length;
             document.getElementById('tableSummary').textContent = `${busy} terisi · ${tables.length - busy} kosong`;
             const areas = [...new Set(tables.map(t => t.area))];
             body.innerHTML = areas.map(area => `
@@ -459,21 +482,28 @@
                     const ready = b ? b.items.filter(isDone).length : 0;
                     const toServe = b ? b.items.filter(i => i.status === 'ready').length : 0;
                     const pct = b && b.items.length ? Math.round(ready / b.items.length * 100) : 0;
+                    const seated = !b && t.reservation?.seated; // reservation guest arrived, nothing ordered yet
                     return `<div class="col-6 col-md-4 col-lg-3">
-                        <button type="button" class="table-card ${b ? 'is-busy' : ''} ${t.id === selectedTableId ? 'is-selected' : ''}" data-table-id="${t.id}">
+                        <button type="button" class="table-card ${b || seated ? 'is-busy' : ''} ${t.id === selectedTableId ? 'is-selected' : ''}" data-table-id="${t.id}">
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="t-name">${esc(t.name)}</span>
-                                <span class="badge ${b ? 'bg-warning text-dark' : 'bg-success'}">${b ? 'Terisi' : 'Kosong'}</span>
+                                ${tableBadge(t)}
                             </div>
                             ${b ? `<div class="small text-truncate mt-1"><i class="bi bi-person me-1"></i>${esc(b.customer_name || 'Tamu')} · #${b.queue_number ?? '-'}</div>
                                    <div class="small text-muted">${count} item · Rp${rupiah(b.total)} · sejak ${esc(b.opened_at)}</div>
                                    ${toServe ? `<div class="small fw-semibold text-success mt-1"><i class="bi bi-bell-fill me-1"></i>${toServe} item siap diantar</div>` : ''}
                                    <div class="t-progress mt-1" title="Siap ${ready}/${b.items.length}"><span style="width:${pct}%"></span></div>`
                                 : `<div class="small text-muted mt-1">${t.capacity ? t.capacity + ' kursi' : 'Siap dipakai'}</div>`}
-                            ${t.reservation ? `<div class="small fw-semibold text-primary mt-1 text-truncate"><i class="bi bi-bookmark-star me-1"></i>Reservasi ${esc(t.reservation.time)} · ${esc(t.reservation.name)} (${t.reservation.party_size} org)</div>` : ''}
+                            ${t.reservation ? `<div class="small fw-semibold text-primary mt-1 text-truncate"><i class="bi bi-bookmark-star me-1"></i>${t.reservation.seated ? 'Tamu reservasi' : 'Reservasi ' + esc(t.reservation.time)} · ${esc(t.reservation.name)} (${t.reservation.party_size} org)</div>` : ''}
                         </button>
                     </div>`;
                 }).join('')}</div>`).join('');
+        }
+
+        function tableBadge(t) {
+            if (t.bill) return '<span class="badge bg-warning text-dark">Terisi</span>';
+            if (t.reservation?.seated) return '<span class="badge bg-primary">Tamu datang</span>';
+            return '<span class="badge bg-success">Kosong</span>';
         }
 
         function renderTableInfo() {
@@ -484,10 +514,12 @@
             if (!t) return;
             const b = t.bill;
             document.getElementById('tableInfoBody').innerHTML = `
-                ${t.reservation && !b ? `<div class="alert alert-primary py-1 px-2 small mb-2"><i class="bi bi-bookmark-star me-1"></i>Meja ini direservasi <b>${esc(t.reservation.name)}</b> jam ${esc(t.reservation.time)} (${t.reservation.party_size} orang).</div>` : ''}
+                ${t.reservation && !b ? `<div class="alert alert-primary py-1 px-2 small mb-2"><i class="bi bi-bookmark-star me-1"></i>${t.reservation.seated
+                    ? `Tamu reservasi <b>${esc(t.reservation.name)}</b> (${t.reservation.party_size} orang) sudah datang. Catat pesanannya di meja ini; DP memotong tagihan di kasir.`
+                    : `Meja ini direservasi <b>${esc(t.reservation.name)}</b> jam ${esc(t.reservation.time)} (${t.reservation.party_size} orang).`}</div>` : ''}
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                     <div>
-                        <div class="fw-bold fs-5">${esc(t.name)} <span class="badge ${b ? 'bg-warning text-dark' : 'bg-success'} align-middle">${b ? 'Terisi' : 'Kosong'}</span></div>
+                        <div class="fw-bold fs-5">${esc(t.name)} ${tableBadge(t).replace('class="badge', 'class="align-middle badge')}</div>
                         <small class="text-muted">${b ? `${esc(b.customer_name || 'Tamu')} · Antrean #${b.queue_number ?? '-'} · ${esc(b.source)} · sejak ${esc(b.opened_at)}` : 'Belum ada pesanan. Pesanan baru akan membuka bill meja ini.'}</small>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="changeTableBtn">Ganti meja</button>
@@ -565,6 +597,30 @@
             renderTableInfo();
         }
 
+        // Ready-to-serve item ids already shown, so the poll can tell the waiter
+        // (toast + vibration) when the bar or kitchen finishes something new.
+        let seenReady = null;
+
+        function announceReady(list) {
+            const fresh = seenReady ? list.filter(d => d.items.some(i => !seenReady.has(i.id))) : [];
+            seenReady = new Set(list.flatMap(d => d.items.map(i => i.id)));
+            if (!fresh.length) return;
+            if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+            Swal.fire({
+                toast: true, position: 'top', icon: 'success', timer: 6000, timerProgressBar: true, showConfirmButton: false,
+                // titleText, not title: names typed by guests must not be parsed as HTML.
+                titleText: 'Siap diantar: ' + fresh.map(d => d.table_name || ('#' + d.queue_number)).join(', '),
+                text: 'Ketuk untuk melihat daftar antar.',
+                didOpen: el => {
+                    el.style.cursor = 'pointer';
+                    el.addEventListener('click', () => {
+                        Swal.close();
+                        document.getElementById('deliveryPanel')?.scrollIntoView({ behavior: 'smooth' });
+                    });
+                },
+            });
+        }
+
         async function refreshTables() {
             if (!tablesUrl) return;
             try {
@@ -573,6 +629,7 @@
                 const data = await res.json();
                 tables = data.tables;
                 deliveries = data.deliveries || [];
+                announceReady(deliveries);
                 if (selectedTableId && !selectedTable()) selectedTableId = null;
                 renderDeliveries();
                 renderTableMap();
@@ -598,6 +655,7 @@
                 const btn = e.target.closest('[data-serve]');
                 if (btn) markServed(btn.dataset.serve.split(',').map(Number), btn);
             });
+            announceReady(deliveries); // baseline: what is already on screen is not "new"
             renderDeliveries();
             renderTableMap();
             setInterval(refreshTables, 10000);

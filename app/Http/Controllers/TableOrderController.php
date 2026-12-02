@@ -127,8 +127,9 @@ class TableOrderController extends Controller
                     'area' => $table->area ?: 'Lainnya',
                     'capacity' => $table->capacity,
                     'bill' => $bill ? $this->billSummary($bill) : null,
-                    // Booked guest due soon: keep the table free for them.
+                    // Booked guest due soon (keep the table free) or already seated.
                     'reservation' => $reservation ? [
+                        'seated' => $reservation->status === \App\Models\Reservation::STATUS_SEATED,
                         'time' => $reservation->reserved_at->format('H:i'),
                         'name' => $reservation->customer_name,
                         'party_size' => $reservation->party_size,

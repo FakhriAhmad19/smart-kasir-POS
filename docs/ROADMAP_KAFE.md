@@ -46,7 +46,7 @@ Atur **PIN Supervisor**, tarif pajak dan service charge di menu **Pengaturan** s
   - Kartu menu tanpa garis kaku; menu tanpa foto memakai ilustrasi sesuai jenis (minuman / makanan / barang umum); badge "Sisa n" / "Habis".
   - Kategori sebagai chip dengan jumlah menu, pencarian berbentuk pill, pesan "menu tidak ditemukan".
   - Panel **Pesanan** bergaya nota: tipe pesanan berupa *segmented control*, baris item dengan stepper jumlah.
-  - Tombol **Bayar Nanti** dan **Bayar · Rp total** selalu terlihat; detail pembayaran (diskon, tunai/QRIS, uang cepat, kembalian) pindah ke **lembar pembayaran** — sebelumnya tombol bayar tersembunyi di bawah layar.
+  - Tombol **Bayar Nanti** dan **Bayar Sekarang** selalu terlihat (total tampil besar tepat di atasnya; nominal tidak diulang di tombol agar tidak terpotong dua baris di layar 992–1280px); detail pembayaran (diskon, tunai/QRIS, uang cepat, kembalian) pindah ke **lembar pembayaran** — sebelumnya tombol bayar tersembunyi di bawah layar.
   - Kartu menu bisa dipilih dengan keyboard (Enter/Spasi); Enter di kolom uang langsung menyelesaikan pembayaran.
 
 ---

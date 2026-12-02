@@ -564,6 +564,9 @@ h4, h5, h6, .h4, .h5, .h6 { letter-spacing: -0.01em; }
     text-overflow: ellipsis;
 }
 .table td .btn, .table th .btn { white-space: nowrap; max-width: 160px; }
+/* Tables in half-width cards (dashboard): let long names wrap so the number columns stay in view. */
+.table-wrap th { white-space: normal; }
+.table-wrap td, .table-wrap td .text-ellipsis, .table-wrap td .fw-bold { white-space: normal; overflow-wrap: break-word; }
 
 @media (max-width: 768px) {
     .table th, .table td { max-width: 140px; font-size: 0.85rem; }
@@ -871,6 +874,7 @@ h4, h5, h6, .h4, .h5, .h6 { letter-spacing: -0.01em; }
 
 .btn-pay {
     height: 54px;
+    white-space: nowrap;
     border-radius: var(--radius-md) !important;
     font-size: 1rem;
     font-weight: 750;
@@ -913,6 +917,11 @@ h4, h5, h6, .h4, .h5, .h6 { letter-spacing: -0.01em; }
 .product-image-placeholder { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text-muted); }
 
 /* ---------- Responsive POS ---------- */
+.pos-cart-jump { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 1030; }
+.pos-cart-jump .btn { height: 52px; border-radius: var(--radius-md); }
+/* Open-bills button pulses when a waiter / QR order comes in. */
+@keyframes bills-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .7); } 50% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); } }
+.bills-pulse { animation: bills-pulse 1s ease-out 4; }
 @media (max-width: 1280px) {
     .pos-cart-panel { width: 360px; min-width: 360px; }
     .pos-scan { flex-basis: 170px; }
@@ -922,7 +931,7 @@ h4, h5, h6, .h4, .h5, .h6 { letter-spacing: -0.01em; }
     .pos-body { overflow-y: auto; overflow-x: hidden; height: auto; }
     .pos-container { flex-direction: column; height: auto !important; overflow: visible !important; }
     .pos-container > div { height: auto !important; overflow: visible !important; }
-    .pos-grid-scroll { overflow: visible !important; }
+    .pos-grid-scroll { overflow: visible !important; padding-bottom: 72px !important; } /* room for the bottom cart bar */
     .pos-cart-panel {
         width: 100%; min-width: 0;
         height: auto;

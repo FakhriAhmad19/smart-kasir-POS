@@ -18,10 +18,16 @@ class StationRoleTest extends TestCase
         $kitchen = User::factory()->create(['email' => 'kitchen@example.com']);
         $kitchen->assignRole('kitchen');
 
-        $this->actingAs($barista)->get('/tickets/barista')->assertOk();
+        $this->actingAs($barista)->get('/tickets/barista')->assertOk()
+            ->assertDontSee('href="' . route('tickets.index', 'kitchen') . '"', false); // no switch into a 403
         $this->actingAs($barista)->get('/tickets/kitchen')->assertForbidden();
-        $this->actingAs($kitchen)->get('/tickets/kitchen')->assertOk();
+        $this->actingAs($kitchen)->get('/tickets/kitchen')->assertOk()
+            ->assertDontSee('href="' . route('tickets.index', 'barista') . '"', false);
         $this->actingAs($kitchen)->get('/tickets/barista')->assertForbidden();
+
+        // Admin may open both, so keeps the switch.
+        $this->actingAs(User::where('email', 'admin@smartkasir.com')->firstOrFail())->get('/tickets/barista')->assertOk()
+            ->assertSee('href="' . route('tickets.index', 'kitchen') . '"', false);
     }
 
     public function test_owner_can_assign_station_roles(): void

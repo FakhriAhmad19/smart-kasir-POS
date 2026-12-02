@@ -258,6 +258,22 @@
         </script>
     @endif
 
+    @if(session('toast'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: @json(session('toast')),
+                    showConfirmButton: false,
+                    timer: 1500,
+                    timerProgressBar: true,
+                });
+            });
+        </script>
+    @endif
+
     @if(session('error'))
         <script>
             document.addEventListener('DOMContentLoaded', function () {
