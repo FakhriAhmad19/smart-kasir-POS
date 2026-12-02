@@ -99,7 +99,7 @@
     </div>
 
     <div class="title">Laporan Penjualan & Laba Rugi Toko</div>
-    <p style="margin-bottom: 10px; font-size: 10px;"><strong>Periode:</strong> {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} s.d. {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}</p>
+    <p style="margin-bottom: 10px; font-size: 10px;"><strong>Periode:</strong> {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} s.d. {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }} &nbsp;·&nbsp; <strong>Dicetak:</strong> {{ now()->format('d/m/Y H:i') }}</p>
 
     <!-- Summary Cards Table -->
     <table class="summary-box">
@@ -123,6 +123,7 @@
             <td width="20%">
                 <div style="font-size: 9px; color: #666;">Laba Bersih</div>
                 <div class="val {{ $netProfit >= 0 ? 'text-success' : 'text-danger' }}">Rp{{ number_format($netProfit, 0, ',', '.') }}</div>
+                @if($forfeitedDeposits > 0)<div style="font-size: 8px; color: #666;">termasuk DP hangus Rp{{ number_format($forfeitedDeposits, 0, ',', '.') }}</div>@endif
             </td>
         </tr>
     </table>
@@ -161,8 +162,5 @@
         </tbody>
     </table>
 
-    <div class="footer">
-        Dicetak otomatis oleh Smart Kasir POS pada {{ now()->format('d/m/Y H:i:s') }}
-    </div>
 </body>
 </html>

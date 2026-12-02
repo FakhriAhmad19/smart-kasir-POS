@@ -26,6 +26,15 @@ npm run build --silent >/dev/null
 mkdir -p "$STAGE/public/build"
 cp -R public/build/. "$STAGE/public/build/"
 
+# Menu photos are kept out of git; ship the local copies for menu:attach-photos.
+if compgen -G "resources/menu-photos/*.jpg" >/dev/null; then
+    echo "› Menyalin foto menu ($(ls resources/menu-photos/*.jpg | wc -l | tr -d ' ') file)"
+    mkdir -p "$STAGE/resources/menu-photos"
+    cp resources/menu-photos/*.jpg "$STAGE/resources/menu-photos/"
+else
+    echo "Peringatan: resources/menu-photos kosong; paket dibuat tanpa foto menu." >&2
+fi
+
 echo "› Install vendor tanpa paket dev"
 composer install --working-dir="$STAGE" --no-dev --optimize-autoloader --no-interaction --quiet
 
@@ -43,3 +52,4 @@ rm -f "$OUT"
 echo "✔ Paket dibuat: $OUT ($(du -h "$OUT" | cut -f1))"
 echo "  Di server: salin .env.production.example → .env, isi, lalu jalankan"
 echo "  php artisan key:generate && php artisan migrate --force && php artisan db:seed --force && php artisan storage:link && php artisan app:preflight"
+echo "  Foto menu bawaan (opsional, aman diulang): php artisan menu:attach-photos --dry-run, lalu tanpa --dry-run"

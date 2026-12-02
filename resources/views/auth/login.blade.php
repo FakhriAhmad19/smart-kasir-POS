@@ -15,7 +15,7 @@
             <span class="ring" style="width: 520px; height: 520px; left: -260px; bottom: -300px;"></span>
 
             <div class="d-flex align-items-center gap-2 position-relative">
-                <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
+                @include('partials.brand-mark')
                 <div>
                     <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag" style="color: rgba(245, 248, 255,.6);">Café POS</div>

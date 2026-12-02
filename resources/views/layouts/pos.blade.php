@@ -12,6 +12,7 @@
     <div class="pos-container d-flex">
         {{ $slot }}
     </div>
-    @include('partials.page-guide')
+    {{-- The floating button would cover "Bayar Sekarang"; the POS header has its own. --}}
+    @include('partials.page-guide', ['floating' => false])
 </body>
 </html>

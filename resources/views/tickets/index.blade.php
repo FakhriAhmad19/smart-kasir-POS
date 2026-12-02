@@ -2,9 +2,10 @@
     <x-slot name="title">Tiket {{ $stationLabel }}</x-slot>
     <x-slot name="header">Tiket {{ $stationLabel }}</x-slot>
 
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
-        <div class="btn-group"><a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a><button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="flex-grow-1" style="min-width: 240px; flex-basis: 0;"><h5 class="fw-bold mb-1">Pesanan untuk {{ $stationLabel }}</h5><small class="text-muted">Pesanan 24 jam terakhir, termasuk open bill yang belum dibayar dan pesanan yang dibatalkan. Pesanan baru muncul otomatis.</small></div>
+        {{-- Station switch only when the user may open both screens (admin); a barista or kitchen account would get a 403. --}}
+        <div class="btn-group flex-shrink-0 text-nowrap">@if(auth()->user()->can('view-barista-tickets') && auth()->user()->can('view-kitchen-tickets'))<a class="btn btn-sm {{ $station === 'barista' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'barista') }}">Barista</a><a class="btn btn-sm {{ $station === 'kitchen' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('tickets.index', 'kitchen') }}">Kitchen</a>@endif<button class="btn btn-sm btn-outline-secondary" onclick="location.reload()" title="Muat ulang"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" id="soundToggle" title="Bunyi saat ada pesanan baru / batal"><i class="bi bi-volume-mute"></i> <span>Suara mati</span></button></div>
     </div>
     @php
         // Fingerprints the live poller compares to decide when to chime.
@@ -43,14 +44,14 @@
                         @endif
                         @foreach($ticket->details as $detail)
                             @php $lineCancelled = $ticketCancelled || $detail->quantity === 0; @endphp
-                            <div class="border-top py-2 {{ ! $lineCancelled && $detail->ticket_status === 'ready' ? 'opacity-50' : '' }}">
+                            <div class="border-top py-2 {{ ! $lineCancelled && $detail->isDone() ? 'opacity-50' : '' }}">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     @if($lineCancelled)
                                         <span class="fw-bold text-danger text-decoration-line-through">{{ $detail->quantity ?: $detail->voided_quantity }}× {{ $detail->product->name ?? 'Produk' }}</span>
                                         <span class="badge bg-danger">Dibatalkan</span>
                                     @else
                                         <span class="fw-bold">{{ $detail->quantity }}× {{ $detail->product->name ?? 'Produk' }}</span>
-                                        <span class="badge {{ $detail->ticket_status === 'ready' ? 'bg-success' : ($detail->ticket_status === 'preparing' ? 'bg-warning text-dark' : 'bg-secondary') }}">
+                                        <span class="badge {{ $detail->isDone() ? 'bg-success' : ($detail->ticket_status === 'preparing' ? 'bg-warning text-dark' : 'bg-secondary') }}">
                                             {{ \App\Models\TransactionDetail::TICKET_STATUSES[$detail->ticket_status] ?? 'Menunggu' }}
                                         </span>
                                     @endif
@@ -69,8 +70,10 @@
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="preparing"><button class="btn btn-sm btn-outline-warning">Mulai</button></form>
                                     @elseif($detail->ticket_status === 'preparing')
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="ready"><button class="btn btn-sm btn-success">Siap</button></form>
-                                    @else
+                                    @elseif($detail->ticket_status === 'ready')
                                         <form method="POST" action="{{ route('tickets.status', [$station, $detail]) }}">@csrf @method('PATCH')<input type="hidden" name="ticket_status" value="pending"><button class="btn btn-sm btn-outline-secondary">Kembalikan</button></form>
+                                    @else
+                                        <small class="text-success"><i class="bi bi-check2-all me-1"></i>Sudah diantar ke meja</small>
                                     @endif
                                 </div>
                                 @endunless
@@ -131,32 +134,38 @@
 
         const parse = (el, key) => { try { return JSON.parse(el.dataset[key] || '[]'); } catch (_) { return []; } };
 
+        // Swap in the board from a freshly rendered page; chime for new or cancelled orders.
+        // Returns false when the page has no board (e.g. the login page after the session expired).
+        function applyBoard(html) {
+            const next = new DOMParser().parseFromString(html, 'text/html').getElementById('ticketBoard');
+            if (!next) return false;
+
+            const current = board();
+            const oldActive = new Set(parse(current, 'active'));
+            const oldCancelled = new Set(parse(current, 'cancelled'));
+            const added = parse(next, 'active').filter(id => !oldActive.has(id));
+            const cancelled = parse(next, 'cancelled').filter(k => !oldCancelled.has(k));
+
+            if (current.innerHTML !== next.innerHTML) {
+                current.replaceWith(next);
+            }
+            if (cancelled.length) {
+                chime([392, 330, 262], 'square');
+                document.title = '(Batal!) ' + baseTitle;
+            } else if (added.length) {
+                chime([660, 880]);
+                document.title = '(Baru) ' + baseTitle;
+            }
+            return true;
+        }
+
         async function poll() {
             if (busy || document.querySelector('form[data-submitting]')) return;
             busy = true;
             try {
                 const res = await fetch(location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
                 if (!res.ok || res.redirected) return; // e.g. session expired → leave the board as is
-                const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-                const next = doc.getElementById('ticketBoard');
-                if (!next) return;
-
-                const current = board();
-                const oldActive = new Set(parse(current, 'active'));
-                const oldCancelled = new Set(parse(current, 'cancelled'));
-                const added = parse(next, 'active').filter(id => !oldActive.has(id));
-                const cancelled = parse(next, 'cancelled').filter(k => !oldCancelled.has(k));
-
-                if (current.innerHTML !== next.innerHTML) {
-                    current.replaceWith(next);
-                }
-                if (cancelled.length) {
-                    chime([392, 330, 262], 'square');
-                    document.title = '(Batal!) ' + baseTitle;
-                } else if (added.length) {
-                    chime([660, 880]);
-                    document.title = '(Baru) ' + baseTitle;
-                }
+                applyBoard(await res.text());
             } catch (_) {
                 // Network hiccup: try again on the next tick.
             } finally {
@@ -164,7 +173,25 @@
             }
         }
 
-        document.addEventListener('submit', e => e.target.setAttribute('data-submitting', '1'));
+        // Mulai / Siap / Kembalikan update in place: a full page reload would jump the
+        // station back to the top of a long board after every tap.
+        document.addEventListener('submit', async e => {
+            const form = e.target;
+            if (!board().contains(form)) return;
+            e.preventDefault();
+            if (form.hasAttribute('data-submitting')) return;
+            form.setAttribute('data-submitting', '1');
+            form.querySelector('button')?.setAttribute('disabled', 'disabled');
+            try {
+                // The server answers with a redirect back to this board, which fetch follows.
+                const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!res.ok || !applyBoard(await res.text())) throw new Error('fallback');
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Status tiket diperbarui.', showConfirmButton: false, timer: 1500, timerProgressBar: true });
+            } catch (_) {
+                // Expired session, CSRF mismatch or network trouble: reload so the page shows why.
+                location.reload();
+            }
+        });
         document.addEventListener('click', () => { document.title = baseTitle; });
         renderToggle();
         setInterval(poll, POLL_MS);

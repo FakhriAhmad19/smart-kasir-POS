@@ -30,7 +30,9 @@ class PosController extends Controller
         $productModifiers = $menu->modifiers($products);
         $tables = CafeTable::where('is_active', true)->ordered()->get(['id', 'name', 'area', 'capacity']);
 
-        return view('pos.index', compact('categories', 'products', 'productModifiers', 'tables'));
+        $reservations = \App\Models\Reservation::upcomingByTable();
+
+        return view('pos.index', compact('categories', 'products', 'productModifiers', 'tables', 'reservations'));
     }
 
     public function search(Request $request)
@@ -101,8 +103,10 @@ class PosController extends Controller
     {
         $bills = Transaction::open()
             ->withCount('details')
+            // Portions, not lines: "2× Ayam" is 2 items, as on the waiter and guest screens.
+            ->withSum('details as item_count', 'quantity')
             ->orderBy('created_at')
-            ->get(['id', 'invoice_number', 'order_type', 'source', 'online_platform', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
+            ->get(['id', 'invoice_number', 'order_type', 'source', 'app_table_id', 'table_name', 'customer_name', 'queue_number', 'total_amount', 'created_at']);
 
         return response()->json(['success' => true, 'bills' => $bills]);
     }
@@ -111,6 +115,8 @@ class PosController extends Controller
     {
         abort_unless($bill->isOpen(), 404);
 
+        $reservation = \App\Services\ReservationService::heldForTable($bill->app_table_id);
+
         return response()->json([
             'success' => true,
             // Removed lines stay for the audit trail but are not payable.
@@ -118,6 +124,13 @@ class PosController extends Controller
                 'details' => fn ($q) => $q->where('quantity', '>', 0)->with('product:id,name,image'),
                 'opener:id,name',
             ]),
+            // DP the guest already paid; deducted from this bill's payment.
+            'reservation' => $reservation ? [
+                'id' => $reservation->id,
+                'code' => $reservation->code,
+                'customer_name' => $reservation->customer_name,
+                'deposit_amount' => (float) $reservation->deposit_amount,
+            ] : null,
         ]);
     }
 
@@ -129,7 +142,7 @@ class PosController extends Controller
         $info = $this->orderInfo($request);
         if ($info['order_type'] !== 'dine_in' && ! $info['customer_name']) {
             throw ValidationException::withMessages([
-                'customer_name' => 'Isi nama pelanggan agar bill take away / online mudah dikenali.',
+                'customer_name' => 'Isi nama pelanggan agar bill take away mudah dikenali.',
             ]);
         }
 
@@ -252,7 +265,6 @@ class PosController extends Controller
         return [
             // Older clients that send no order info are treated as take-away.
             'order_type' => 'nullable|in:' . implode(',', array_keys(Transaction::ORDER_TYPES)),
-            'online_platform' => 'nullable|required_if:order_type,online|in:' . implode(',', Transaction::ONLINE_PLATFORMS),
             'table_id' => [
                 'nullable',
                 'required_if:order_type,dine_in',
@@ -270,6 +282,7 @@ class PosController extends Controller
             'discount_amount' => 'nullable|numeric|min:0',
             'paid_amount' => 'required|numeric|min:0',
             'supervisor_pin' => 'nullable|digits_between:4,8',
+            'reservation_id' => 'nullable|integer',
         ];
     }
 
@@ -278,7 +291,6 @@ class PosController extends Controller
         return [
             'table_id.required_if' => 'Pesanan dine-in wajib memilih meja.',
             'table_id.exists' => 'Meja yang dipilih tidak tersedia.',
-            'online_platform.required_if' => 'Pilih platform pesanan online.',
         ];
     }
 
@@ -289,7 +301,6 @@ class PosController extends Controller
 
         return [
             'order_type' => $orderType,
-            'online_platform' => $orderType === 'online' ? $request->online_platform : null,
             'app_table_id' => $table?->id,
             'table_name' => $table?->name,
             'customer_name' => $request->filled('customer_name') ? trim($request->customer_name) : null,
@@ -308,6 +319,7 @@ class PosController extends Controller
             'method' => $request->payment_method,
             'discount' => (float) ($request->discount_amount ?? 0),
             'paid_amount' => (float) $request->paid_amount,
+            'reservation_id' => $request->integer('reservation_id') ?: null,
         ];
     }
 
@@ -355,6 +367,9 @@ class PosController extends Controller
         // Prevent IDOR: only the cashier who owns the transaction, or a user
         // allowed to view financial reports (owner/admin), may view the receipt.
         // Open bills can be printed by any cashier (shared tables).
+        $user = auth()->user();
+        abort_unless($user->canAny(['process-transaction', 'view-financial-reports']), 403);
+
         if (! $transaction->isOpen()
             && $transaction->app_user_id !== auth()->id()
             && $transaction->opened_by !== auth()->id()

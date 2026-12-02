@@ -11,6 +11,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RawMaterialController;
 use App\Http\Controllers\RefundController;
+use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\TableOrderController;
 use App\Http\Controllers\TicketController;
@@ -48,6 +49,11 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update')
         ->middleware('throttle:10,1'); // limits guessing the current password from an open session
 
+    // Receipts: cashiers print their own, the owner/admin open them from reports.
+    // Access is checked per transaction in PosController::authorizeReceipt().
+    Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
+    Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
+
     // POS Cashier Interface (require open shift for main actions)
     Route::middleware('can:process-transaction')->group(function () {
         Route::get('/pos', [PosController::class, 'index'])->name('pos.index')
@@ -56,8 +62,6 @@ Route::middleware(['auth'])->group(function () {
             ->middleware('ensure.shift.open');
         Route::post('/pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')
             ->middleware('ensure.shift.open');
-        Route::get('/pos/receipt/{transaction}', [PosController::class, 'showReceipt'])->name('pos.receipt');
-        Route::get('/pos/receipt/{transaction}/download', [PosController::class, 'downloadReceipt'])->name('pos.receipt.download');
         Route::get('/pos/stocks', [PosController::class, 'stocks'])->name('pos.stocks');
 
         // Open bills (bayar nanti)
@@ -78,6 +82,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/waiter', [TableOrderController::class, 'waiter'])->name('waiter.index');
         Route::post('/waiter/orders', [TableOrderController::class, 'waiterStore'])->name('waiter.orders.store');
         Route::get('/waiter/tables', [TableOrderController::class, 'waiterTables'])->name('waiter.tables');
+        Route::post('/waiter/served', [TableOrderController::class, 'waiterServe'])->name('waiter.served');
+    });
+
+    // Table reservations with a mandatory deposit (kasir & admin; owner may view)
+    Route::get('/reservations', [ReservationController::class, 'index'])->name('reservations.index');
+    Route::get('/reservations/{reservation}/receipt', [ReservationController::class, 'receipt'])->name('reservations.receipt');
+    Route::middleware('can:process-transaction')->prefix('reservations')->name('reservations.')->group(function () {
+        Route::post('/', [ReservationController::class, 'store'])->name('store');
+        Route::put('/{reservation}', [ReservationController::class, 'update'])->name('update');
+        Route::post('/{reservation}/seat', [ReservationController::class, 'seat'])->name('seat');
+        Route::post('/{reservation}/no-show', [ReservationController::class, 'noShow'])->name('no_show');
+        Route::post('/{reservation}/cancel', [ReservationController::class, 'cancel'])->name('cancel');
     });
 
     // Shift Management

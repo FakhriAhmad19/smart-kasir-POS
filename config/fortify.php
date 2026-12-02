@@ -73,7 +73,7 @@ return [
     |
     */
 
-    'home' => '/dashboard',
+    'home' => '/home', // routes/web.php sends each role to its own first screen
 
     /*
     |--------------------------------------------------------------------------

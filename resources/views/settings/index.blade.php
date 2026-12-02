@@ -9,8 +9,34 @@
                     <h5 class="fw-bold m-0 text-dark">Informasi Toko & Tampilan Struk Thermal</h5>
                 </div>
                 <div class="card-body p-4">
-                    <form method="POST" action="{{ route('settings.update') }}">
+                    <form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data">
                         @csrf
+
+                        <div class="mb-4">
+                            <label for="logoInput" class="form-label fw-semibold">Logo Restoran</label>
+                            <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+                                <div class="product-image-preview">
+                                    <img @if($settings['store_logo_url']) src="{{ $settings['store_logo_url'] }}" @endif alt="Pratinjau logo restoran" id="logoPreview" class="{{ $settings['store_logo_url'] ? '' : 'd-none' }}">
+                                    <div class="product-image-placeholder {{ $settings['store_logo_url'] ? 'd-none' : '' }}" id="logoPlaceholder">
+                                        <i class="bi bi-cup-hot fs-2"></i>
+                                        <small>Belum ada logo</small>
+                                    </div>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <input type="file" name="store_logo" id="logoInput" class="form-control @error('store_logo') is-invalid @enderror" accept="image/jpeg,image/png,image/webp">
+                                    @error('store_logo')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                    <small class="text-muted d-block mt-1">JPG, PNG, atau WEBP, maks 1 MB, rasio persegi 1:1. Logo tampil di sidebar, halaman login, dan tab browser.</small>
+                                    @if($settings['store_logo_url'])
+                                        <div class="form-check mt-2">
+                                            <input class="form-check-input" type="checkbox" name="remove_store_logo" value="1" id="removeLogo">
+                                            <label class="form-check-label small text-danger" for="removeLogo">Hapus logo saat ini</label>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
 
                         <div class="mb-3">
                             <label for="store_name" class="form-label fw-semibold">Nama Toko / Usaha <span class="text-danger">*</span></label>
@@ -92,4 +118,41 @@
             </div>
         </div>
     </div>
+
+    @push('scripts')
+    <script>
+        (function () {
+            const input = document.getElementById('logoInput');
+            const img = document.getElementById('logoPreview');
+            const placeholder = document.getElementById('logoPlaceholder');
+            const removeCheck = document.getElementById('removeLogo');
+            const originalSrc = img.getAttribute('src') || '';
+
+            function show(src) {
+                img.classList.toggle('d-none', !src);
+                placeholder.classList.toggle('d-none', !!src);
+                if (src) { img.src = src; } else { img.removeAttribute('src'); }
+            }
+
+            input.addEventListener('change', function () {
+                const file = this.files && this.files[0];
+                if (!file) { show(removeCheck && removeCheck.checked ? '' : originalSrc); return; }
+                if (file.size > 1024 * 1024) {
+                    alert('Ukuran logo melebihi 1 MB.');
+                    this.value = '';
+                    show(originalSrc);
+                    return;
+                }
+                if (removeCheck) removeCheck.checked = false;
+                show(URL.createObjectURL(file));
+            });
+
+            if (removeCheck) {
+                removeCheck.addEventListener('change', function () {
+                    if (this.checked) { input.value = ''; show(''); } else { show(originalSrc); }
+                });
+            }
+        })();
+    </script>
+    @endpush
 </x-app-layout>

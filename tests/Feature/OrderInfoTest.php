@@ -77,26 +77,15 @@ class OrderInfoTest extends TestCase
         $this->assertSame(0, Transaction::count());
     }
 
-    public function test_online_requires_known_platform_and_ignores_table(): void
+    public function test_online_order_type_is_rejected(): void
     {
         $this->seed();
         $this->actingAsCashier();
 
         $this->checkout(['order_type' => 'online'])
-            ->assertStatus(422)->assertJsonValidationErrors('online_platform');
-        $this->checkout(['order_type' => 'online', 'online_platform' => 'Hacker'])
-            ->assertStatus(422)->assertJsonValidationErrors('online_platform');
+            ->assertStatus(422)->assertJsonValidationErrors('order_type');
 
-        $this->checkout([
-            'order_type' => 'online',
-            'online_platform' => 'GoFood',
-            'table_id' => CafeTable::first()->id,
-        ])->assertOk();
-
-        $trx = Transaction::latest('id')->first();
-        $this->assertSame('GoFood', $trx->online_platform);
-        $this->assertNull($trx->app_table_id);
-        $this->assertNull($trx->table_name);
+        $this->assertSame(0, Transaction::count());
     }
 
     public function test_missing_order_type_defaults_to_take_away(): void

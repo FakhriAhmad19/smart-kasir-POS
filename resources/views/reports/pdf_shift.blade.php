@@ -105,6 +105,16 @@
             <td class="label">Total Omset QRIS (Non-Tunai)</td>
             <td>Rp{{ number_format($shift->total_qris_sales, 0, ',', '.') }}</td>
         </tr>
+        @if($shift->deposit_cash_net != 0 || $shift->deposit_qris_net != 0)
+        <tr>
+            <td class="label">DP Reservasi Tunai (diterima − dikembalikan)</td>
+            <td>Rp{{ number_format($shift->deposit_cash_net, 0, ',', '.') }}</td>
+        </tr>
+        <tr>
+            <td class="label">DP Reservasi QRIS (diterima − dikembalikan)</td>
+            <td>Rp{{ number_format($shift->deposit_qris_net, 0, ',', '.') }}</td>
+        </tr>
+        @endif
         <tr>
             <td class="label">Uang Wajib Ada di Laci</td>
             <td><strong>Rp{{ number_format($shift->expected_ending_cash, 0, ',', '.') }}</strong></td>
@@ -131,8 +141,5 @@
         </tr>
     </table>
 
-    <div class="footer">
-        Dicetak otomatis oleh Smart Kasir POS pada {{ now()->format('d/m/Y H:i:s') }}
-    </div>
 </body>
 </html>

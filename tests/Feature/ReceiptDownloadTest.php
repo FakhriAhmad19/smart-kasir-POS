@@ -52,6 +52,21 @@ class ReceiptDownloadTest extends TestCase
 
         $this->actingAs($other)->get("/pos/receipt/{$trx->id}/download")->assertForbidden();
         $this->actingAs($this->demoUser('owner@smartkasir.com'))->get("/pos/receipt/{$trx->id}/download")->assertOk();
+        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get("/pos/receipt/{$trx->id}")->assertOk();
+    }
+
+    public function test_staff_without_cashier_or_report_access_cannot_open_receipts(): void
+    {
+        $this->seed();
+        $trx = $this->paidSale($this->demoUser('kasir@smartkasir.com'));
+        $barista = $this->demoUser('barista@smartkasir.com');
+
+        $this->actingAs($barista)->get("/pos/receipt/{$trx->id}")->assertForbidden();
+
+        // Open bills are shared between cashiers, but still not with other roles.
+        $trx->forceFill(['status' => \App\Models\Transaction::STATUS_OPEN])->save();
+        $this->actingAs($barista)->get("/pos/receipt/{$trx->id}")->assertForbidden();
+        $this->actingAs($barista)->get("/pos/receipt/{$trx->id}/download")->assertForbidden();
     }
 
     public function test_demo_seed_has_cafe_menu_stations_and_all_staff_roles(): void
@@ -72,14 +87,14 @@ class ReceiptDownloadTest extends TestCase
     public function test_ticket_board_exposes_live_fingerprints(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $this->actingAs($this->demoUser('waiter@smartkasir.com'))->postJson('/waiter/orders', [
             'table_id' => \App\Models\CafeTable::firstOrFail()->id,
             'items' => [['id' => Product::where('sku', 'MKN-002')->firstOrFail()->id, 'quantity' => 1]],
         ])->assertOk();
         $detailId = \App\Models\TransactionDetail::latest('id')->value('id');
 
-        $this->actingAs($owner)->get('/tickets/kitchen')->assertOk()
+        $this->actingAs($admin)->get('/tickets/kitchen')->assertOk()
             ->assertSee('id="ticketBoard"', false)
             ->assertSee("data-active='[{$detailId}]'", false)
             ->assertSee('soundToggle', false);

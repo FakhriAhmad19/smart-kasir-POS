@@ -42,6 +42,9 @@
                         <i class="bi bi-printer"></i>
                         <span id="bluetoothStatusText" class="visually-hidden">Hubungkan printer Bluetooth</span>
                     </button>
+                    <button type="button" class="btn btn-light btn-icon" data-bs-toggle="modal" data-bs-target="#pageGuideModal" title="Panduan halaman" aria-label="Buka panduan halaman">
+                        <i class="bi bi-question-circle"></i>
+                    </button>
                     <div class="dropdown">
                         <button class="user-pill" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu akun">
                             <span class="avatar">{{ $posInitials ?: 'K' }}</span>
@@ -162,9 +165,7 @@
                 <input type="radio" class="btn-check" name="order_type" id="otDineIn" value="dine_in" checked>
                 <label for="otDineIn"><i class="bi bi-cup-hot"></i>Dine-in</label>
                 <input type="radio" class="btn-check" name="order_type" id="otTakeAway" value="take_away">
-                <label for="otTakeAway"><i class="bi bi-bag"></i>Bawa Pulang</label>
-                <input type="radio" class="btn-check" name="order_type" id="otOnline" value="online">
-                <label for="otOnline"><i class="bi bi-phone"></i>Online</label>
+                <label for="otTakeAway"><i class="bi bi-bag"></i>Take Away</label>
             </div>
             <div class="row g-2">
                 <div class="col-6" id="tableWrap">
@@ -176,19 +177,12 @@
                             @foreach($tables->groupBy(fn ($t) => $t->area ?: 'Lainnya') as $area => $areaTables)
                                 <optgroup label="{{ $area }}">
                                     @foreach($areaTables as $table)
-                                        <option value="{{ $table->id }}">{{ $table->name }}</option>
+                                        @php $rsv = $reservations->get($table->id); @endphp
+                                        <option value="{{ $table->id }}">{{ $table->name }}{{ $rsv ? ($rsv->status === \App\Models\Reservation::STATUS_SEATED ? ' · Tamu reservasi datang (' : ' · Reservasi ' . $rsv->reserved_at->format('H:i') . ' (') . $rsv->customer_name . ')' : '' }}</option>
                                     @endforeach
                                 </optgroup>
                             @endforeach
                         @endif
-                    </select>
-                </div>
-                <div class="col-6 d-none" id="platformWrap">
-                    <select id="platformSelect" class="form-select form-select-sm" aria-label="Platform online">
-                        <option value="">Platform…</option>
-                        @foreach(\App\Models\Transaction::ONLINE_PLATFORMS as $platform)
-                            <option value="{{ $platform }}">{{ $platform }}</option>
-                        @endforeach
                     </select>
                 </div>
                 <div class="col-6" id="customerWrap">
@@ -242,11 +236,18 @@
                     <i class="bi bi-clock-history"></i><span class="ms-2">Bayar Nanti</span>
                 </button>
                 <button type="button" class="btn btn-primary btn-pay flex-grow-1" id="btnOpenPayment" disabled>
-                    <i class="bi bi-wallet2 me-2"></i> Bayar
+                    <i class="bi bi-wallet2 me-2"></i> Bayar Sekarang
                 </button>
             </div>
         </div>
     </aside>
+
+    <div class="pos-cart-jump d-lg-none d-none" id="cartJump">
+        <button type="button" class="btn btn-primary btn-touch w-100 d-flex justify-content-between align-items-center shadow" id="cartJumpBtn" aria-label="Lihat pesanan dan bayar">
+            <span><i class="bi bi-bag me-2"></i><span id="cartJumpCount">0 item</span></span>
+            <span class="fw-bold"><span id="cartJumpTotal">Rp0</span><i class="bi bi-chevron-down ms-2"></i></span>
+        </button>
+    </div>
 
     <!-- Modal: Open Bills list -->
     <div class="modal fade" id="billsModal" tabindex="-1" aria-hidden="true">
@@ -302,6 +303,11 @@
                             <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                                 <span class="fw-bold">TOTAL</span>
                                 <span class="fw-extrabold text-primary fs-4" id="billTotal">Rp0</span>
+                            </div>
+                            <div class="d-none" id="billDepositWrap">
+                                <div class="d-flex justify-content-between small text-success mt-1"><span><i class="bi bi-bookmark-check me-1"></i><span id="billDepositLabel">DP reservasi</span></span><span class="fw-bold" id="billDeposit">-Rp0</span></div>
+                                <div class="d-flex justify-content-between align-items-center pt-1"><span class="fw-bold">SISA BAYAR</span><span class="fw-extrabold text-primary fs-5" id="billDue">Rp0</span></div>
+                                <div class="small text-warning-emphasis d-none" id="billDepositExcess"></div>
                             </div>
                             <div class="small text-muted mt-1 d-none" id="billRemaining"></div>
                         </div>
@@ -881,7 +887,8 @@
                 document.getElementById('displayDiscount').innerText = '-Rp' + formatRupiah(Math.min(discountAmount, subtotal));
 
                 const payBtn = document.getElementById('btnOpenPayment');
-                payBtn.innerHTML = '<i class="bi bi-wallet2 me-2"></i> Bayar' + (cart.length ? ' · Rp' + formatRupiah(finalTotal) : '');
+                // The total is shown large right above; repeating it here wrapped the button onto two lines.
+                payBtn.innerHTML = '<i class="bi bi-wallet2 me-2"></i> Bayar Sekarang';
                 document.getElementById('payModalTotal').innerText = 'Rp' + formatRupiah(finalTotal);
                 document.getElementById('qrisModalTotal').innerText = 'Rp' + formatRupiah(finalTotal);
                 const count = cart.reduce((sum, i) => sum + i.quantity, 0);
@@ -891,8 +898,28 @@
                 if (discountAmount > 0) extras.push('diskon Rp' + formatRupiah(Math.min(discountAmount, subtotal)));
                 document.getElementById('payModalInfo').innerText = count + ' item' + (extras.length ? ' · ' + extras.join(' · ') : '');
 
+                document.getElementById('cartJumpCount').innerText = count + ' item';
+                document.getElementById('cartJumpTotal').innerText = 'Rp' + formatRupiah(finalTotal);
+                syncCartJump();
+
                 calculateChange();
             }
+
+            // Below 992px the cart sits under the whole menu: a bottom bar shows the
+            // total and jumps to the cart, hidden while the cart itself is in view.
+            var cartPanelVisible = false; // var: renderTotals() may run before this line during start-up
+            function syncCartJump() {
+                document.getElementById('cartJump').classList.toggle('d-none', cart.length === 0 || cartPanelVisible);
+            }
+            if ('IntersectionObserver' in window) {
+                new IntersectionObserver(entries => {
+                    cartPanelVisible = entries[0].isIntersecting;
+                    syncCartJump();
+                }).observe(document.getElementById('cartContainer'));
+            }
+            document.getElementById('cartJumpBtn').addEventListener('click', () => {
+                document.querySelector('.pos-cart-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
 
             function calculateChange() {
                 const finalTotal = getFinalTotal();
@@ -967,7 +994,6 @@
 
             // --- Order info (type / table / customer) ------------------------
             const tableSelect = document.getElementById('tableSelect');
-            const platformSelect = document.getElementById('platformSelect');
             const customerNameInput = document.getElementById('customerName');
 
             function getOrderType() {
@@ -977,8 +1003,8 @@
             function syncOrderTypeUi() {
                 const type = getOrderType();
                 document.getElementById('tableWrap').classList.toggle('d-none', type !== 'dine_in');
-                document.getElementById('platformWrap').classList.toggle('d-none', type !== 'online');
-                customerNameInput.placeholder = type === 'online' ? 'Nama / ID pesanan' : 'Nama pelanggan';
+                // Without the table picker the name field takes the whole row.
+                document.getElementById('customerWrap').className = type === 'dine_in' ? 'col-6' : 'col-12';
                 const hint = document.getElementById('noTableHint');
                 if (hint) hint.classList.toggle('d-none', type !== 'dine_in');
             }
@@ -989,7 +1015,6 @@
             function validateOrderInfo() {
                 const type = getOrderType();
                 if (type === 'dine_in' && !tableSelect.value) return 'Pilih meja untuk pesanan dine-in.';
-                if (type === 'online' && !platformSelect.value) return 'Pilih platform pesanan online.';
                 return null;
             }
 
@@ -998,14 +1023,12 @@
                 return {
                     order_type: type,
                     table_id: type === 'dine_in' ? parseInt(tableSelect.value) : null,
-                    online_platform: type === 'online' ? platformSelect.value : null,
                     customer_name: customerNameInput.value.trim() || null,
                 };
             }
 
             function resetOrderInfo() {
                 tableSelect.value = '';
-                platformSelect.value = '';
                 customerNameInput.value = '';
             }
 
@@ -1153,10 +1176,17 @@
             }
 
             function billLabel(b) {
-                const type = { dine_in: 'Dine-in', take_away: 'Take Away', online: 'Online' }[b.order_type] || '';
+                const type = { dine_in: 'Dine-in', take_away: 'Take Away' }[b.order_type] || '';
                 const who = b.table_name || b.customer_name || b.invoice_number;
                 const source = { waiter: ' · via Waiter', qr: ' · via QR Meja' }[b.source] || '';
-                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + (b.online_platform ? ' · ' + b.online_platform : '') + ' (' + type + ')' + source;
+                return who + (b.table_name && b.customer_name ? ' · ' + b.customer_name : '') + ' (' + type + ')' + source;
+            }
+
+            // Subtitle for a bill card whose title already shows the table / name.
+            function billMeta(b) {
+                const type = { dine_in: 'Dine-in', take_away: 'Take Away' }[b.order_type] || '';
+                const source = { waiter: 'via Waiter', qr: 'via QR Meja' }[b.source] || 'Kasir';
+                return [b.table_name ? b.customer_name : '', type, source].filter(Boolean).join(' · ');
             }
 
             function minutesAgo(iso) {
@@ -1164,8 +1194,49 @@
                 return m < 60 ? m + ' mnt' : Math.floor(m / 60) + ' j ' + (m % 60) + ' mnt';
             }
 
-            function refreshBills() {
+            // Last seen item count per open bill. Only the background poll announces
+            // changes, so the cashier's own actions (which refresh right away) stay quiet.
+            let seenBills = null;
+
+            function announceBillChanges(bills) {
+                if (seenBills === null) return;
+                const notices = [];
+                bills.forEach(b => {
+                    if (!['waiter', 'qr'].includes(b.source)) return;
+                    const count = Number(b.item_count) || 0;
+                    const name = b.table_name || b.customer_name || ('#' + b.queue_number);
+                    const via = b.source === 'qr' ? 'QR Meja' : 'Waiter';
+                    if (!seenBills.has(b.id)) notices.push({ id: b.id, text: `Pesanan baru · ${name} (#${b.queue_number}, via ${via})` });
+                    else if (count > seenBills.get(b.id)) notices.push({ id: b.id, text: `Tambahan pesanan · ${name} (via ${via})` });
+                });
+                if (!notices.length) return;
+
+                const btn = document.getElementById('btnOpenBills');
+                btn.classList.remove('bills-pulse');
+                void btn.offsetWidth; // restart the animation
+                btn.classList.add('bills-pulse');
+
+                const first = notices[0];
+                Swal.fire({
+                    toast: true, position: 'top-end', icon: 'info', timer: 8000, timerProgressBar: true, showConfirmButton: false,
+                    // titleText, not title: guest-typed names must not be parsed as HTML.
+                    titleText: notices.length > 1 ? `${notices.length} pesanan baru/tambahan masuk` : first.text,
+                    text: 'Ketuk untuk melihat bill.',
+                    didOpen: el => {
+                        el.style.cursor = 'pointer';
+                        el.addEventListener('click', () => {
+                            Swal.close();
+                            if (notices.length > 1) document.getElementById('btnOpenBills').click();
+                            else openBillDetail(first.id);
+                        });
+                    },
+                });
+            }
+
+            function refreshBills(announce = false) {
                 return api(billsUrl).then(data => {
+                    if (announce) announceBillChanges(data.bills);
+                    seenBills = new Map(data.bills.map(b => [b.id, Number(b.item_count) || 0]));
                     openBills = data.bills;
                     document.getElementById('openBillCount').innerText = openBills.length;
 
@@ -1189,12 +1260,12 @@
                             <div class="d-flex justify-content-between align-items-start gap-2">
                                 <div class="min-w-0">
                                     <div class="fw-bold text-truncate">${escapeHtml(b.table_name || b.customer_name || b.invoice_number)}</div>
-                                    <small class="text-muted d-block text-truncate">${escapeHtml(billLabel(b))}</small>
+                                    <small class="text-muted d-block">${escapeHtml(billMeta(b))}</small>
                                 </div>
                                 <span class="badge bg-dark">#${b.queue_number ?? '-'}</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-end mt-2">
-                                <small class="text-muted"><i class="bi bi-clock me-1"></i>${minutesAgo(b.created_at)} · ${b.details_count} item</small>
+                                <small class="text-muted"><i class="bi bi-clock me-1"></i>${minutesAgo(b.created_at)} · ${Number(b.item_count ?? b.details_count) || 0} item</small>
                                 <span class="fw-bold text-primary">Rp${formatRupiah(b.total_amount)}</span>
                             </div>
                         </button>
@@ -1266,7 +1337,7 @@
 
                 const info = getOrderInfo();
                 if (info.order_type !== 'dine_in' && !info.customer_name) {
-                    notify('warning', 'Isi nama pelanggan agar bill take away / online mudah dikenali.');
+                    notify('warning', 'Isi nama pelanggan agar bill take away mudah dikenali.');
                     return;
                 }
 
@@ -1308,6 +1379,7 @@
                 try {
                     const data = await api(`${billsUrl}/${id}`);
                     viewingBill = data.bill;
+                    viewingReservation = data.reservation || null;
                     billSplitToggle.checked = false;
                     billDiscount.value = 0;
                     billCashPaid.value = '';
@@ -1361,13 +1433,19 @@
                 });
             }
 
+            let viewingReservation = null;
+
             function billAmounts() {
                 const fullTotal = parseFloat(viewingBill.total_amount);
                 const subtotal = billSplitToggle.checked
                     ? selectedBillLines().reduce((s, l) => s + l.quantity * l.price, 0)
                     : fullTotal;
                 const discount = Math.min(parseFloat(billDiscount.value) || 0, subtotal);
-                return { subtotal, total: Math.max(0, subtotal - discount), remaining: fullTotal - subtotal };
+                const total = calculateCharges(subtotal, discount).final;
+                const deposit = viewingReservation ? viewingReservation.deposit_amount : 0;
+                // What the guest still pays after the reservation DP.
+                const due = Math.max(0, total - deposit);
+                return { subtotal, total, deposit, due, excess: Math.max(0, deposit - total), remaining: fullTotal - subtotal };
             }
 
             function updateBillTotals() {
@@ -1378,10 +1456,20 @@
                 rem.classList.toggle('d-none', !(billSplitToggle.checked && a.remaining > 0));
                 rem.innerText = 'Sisa di bill setelah bayar: Rp' + formatRupiah(a.remaining);
 
+                document.getElementById('billDepositWrap').classList.toggle('d-none', !a.deposit);
+                if (a.deposit) {
+                    document.getElementById('billDepositLabel').innerText = `DP reservasi ${viewingReservation.customer_name} (${viewingReservation.code})`;
+                    document.getElementById('billDeposit').innerText = '-Rp' + formatRupiah(a.deposit);
+                    document.getElementById('billDue').innerText = 'Rp' + formatRupiah(a.due);
+                    const excessEl = document.getElementById('billDepositExcess');
+                    excessEl.classList.toggle('d-none', !a.excess);
+                    excessEl.innerText = 'DP melebihi tagihan. Kembalikan Rp' + formatRupiah(a.excess) + ' tunai ke tamu.';
+                }
+
                 const isCash = document.getElementById('billCash').checked;
-                document.getElementById('billCashWrap').classList.toggle('d-none', !isCash);
+                document.getElementById('billCashWrap').classList.toggle('d-none', !isCash || (a.deposit && a.due === 0));
                 const paid = parseFloat(billCashPaid.value) || 0;
-                const change = paid - a.total;
+                const change = paid - a.due;
                 const changeEl = document.getElementById('billChange');
                 changeEl.innerText = (change < 0 ? '-Rp' : 'Rp') + formatRupiah(Math.abs(change));
                 changeEl.className = 'fw-bold ' + (paid === 0 ? 'text-muted' : change < 0 ? 'text-danger' : 'text-success');
@@ -1392,7 +1480,7 @@
             [billDiscount, billCashPaid].forEach(el => el.addEventListener('input', updateBillTotals));
             document.querySelectorAll('input[name="bill_method"]').forEach(r => r.addEventListener('change', updateBillTotals));
             document.getElementById('billExact').addEventListener('click', () => {
-                billCashPaid.value = billAmounts().total;
+                billCashPaid.value = billAmounts().due;
                 updateBillTotals();
             });
 
@@ -1402,16 +1490,17 @@
                 const body = {
                     payment_method: method,
                     discount_amount: parseFloat(billDiscount.value) || 0,
-                    paid_amount: method === 'cash' ? (parseFloat(billCashPaid.value) || 0) : a.total,
+                    paid_amount: method === 'cash' ? (parseFloat(billCashPaid.value) || 0) : a.due,
                 };
+                if (viewingReservation) body.reservation_id = viewingReservation.id;
 
                 if (billSplitToggle.checked) {
                     const lines = selectedBillLines().filter(l => l.quantity > 0);
                     if (!lines.length) { notify('warning', 'Pilih minimal satu item untuk dibayar.'); return; }
                     body.lines = lines.map(l => ({ detail_id: l.detail_id, quantity: l.quantity }));
                 }
-                if (method === 'cash' && body.paid_amount < a.total) {
-                    notify('warning', 'Uang yang diterima kurang dari total Rp' + formatRupiah(a.total) + '.');
+                if (method === 'cash' && a.due > 0 && body.paid_amount < a.due) {
+                    notify('warning', 'Uang yang diterima kurang dari ' + (a.deposit ? 'sisa bayar' : 'total') + ' Rp' + formatRupiah(a.due) + '.');
                     return;
                 }
 
@@ -1588,7 +1677,7 @@
 
             // Poll periodically for near real-time remaining stock.
             setInterval(refreshStocks, 15000);
-            setInterval(refreshBills, 15000);
+            setInterval(() => refreshBills(true), 15000);
 
             // Web Bluetooth Thermal Printer Connection State
             let bluetoothDevice = null;
@@ -1688,10 +1777,9 @@
                             commands.push(...encoder.encode(`ANTREAN ${trx.queue_number}\n`));
                             commands.push(0x1D, 0x21, 0x00, 0x1B, 0x61, 0x00); // normal size + left
                         }
-                        const typeLabel = { dine_in: 'Dine-in', take_away: 'Take Away', online: 'Online' }[trx.order_type] || '';
+                        const typeLabel = { dine_in: 'Dine-in', take_away: 'Take Away' }[trx.order_type] || '';
                         let orderLine = typeLabel;
                         if (trx.table_name) orderLine += ' - ' + trx.table_name;
-                        if (trx.online_platform) orderLine += ' - ' + trx.online_platform;
                         commands.push(...encoder.encode(`${orderLine}\n`));
                         if (trx.customer_name) commands.push(...encoder.encode(`Nama: ${trx.customer_name}\n`));
                         commands.push(...encoder.encode(`No: ${trx.invoice_number}\nKasir: ${trx.user ? trx.user.name : 'Kasir'}\n--------------------------------\n`));
@@ -1706,7 +1794,7 @@
                             });
                         }
 
-                        commands.push(...encoder.encode(`--------------------------------\nTOTAL   : Rp${trx.final_amount}\nBayar   : Rp${trx.paid_amount}\nKembali : Rp${trx.change_amount}\n--------------------------------\n*** TERIMA KASIH ***\n\n\n`));
+                        commands.push(...encoder.encode(`--------------------------------\nTOTAL   : Rp${trx.final_amount}\n${parseFloat(trx.deposit_amount) > 0 ? `DP      : -Rp${trx.deposit_amount}\n` : ''}Bayar   : Rp${trx.paid_amount}\nKembali : Rp${trx.change_amount}\n--------------------------------\n*** TERIMA KASIH ***\n\n\n`));
                         commands.push(0x1D, 0x56, 0x41, 0x03);
 
                         const uint8 = new Uint8Array(commands);

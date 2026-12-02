@@ -14,11 +14,11 @@ class InventoryTest extends TestCase
     public function test_stock_in_increments_product_stock(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $product = Product::first();
         $initialStock = $product->stock;
 
-        $this->actingAs($owner)->post('/stock-ins', [
+        $this->actingAs($admin)->post('/stock-ins', [
             'app_product_id' => $product->id,
             'supplier_name' => 'PT Sumber Rezeki',
             'quantity' => 10,
@@ -33,10 +33,10 @@ class InventoryTest extends TestCase
     public function test_stock_opname_adjustment_updates_stock(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $product = Product::first();
 
-        $this->actingAs($owner)->post('/adjustments', [
+        $this->actingAs($admin)->post('/adjustments', [
             'app_product_id' => $product->id,
             'type' => 'opname',
             'quantity_actual' => 50,
@@ -49,10 +49,10 @@ class InventoryTest extends TestCase
     public function test_raw_material_can_be_created_and_restocked_without_appearing_in_pos(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
         $category = Category::first();
 
-        $this->actingAs($owner)->post('/raw-materials', [
+        $this->actingAs($admin)->post('/raw-materials', [
             'app_category_id' => $category->id,
             'name' => 'Susu Oat',
             'unit' => 'ml',
@@ -67,7 +67,7 @@ class InventoryTest extends TestCase
         $this->assertSame('ml', $material->unit);
         $this->assertEquals(0, (float) $material->selling_price);
 
-        $this->actingAs($owner)->post('/stock-ins', [
+        $this->actingAs($admin)->post('/stock-ins', [
             'app_product_id' => $material->id,
             'quantity' => 500,
             'purchase_price' => 24,

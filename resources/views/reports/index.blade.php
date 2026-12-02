@@ -82,6 +82,7 @@
             <div class="card card-stat bg-white p-3 border-0 shadow-sm">
                 <small class="text-muted fw-bold text-uppercase d-block mb-1" style="font-size: 0.68rem;">Laba Bersih</small>
                 <h5 class="fw-extrabold {{ $netProfit >= 0 ? 'text-primary' : 'text-danger' }} m-0">Rp{{ number_format($netProfit, 0, ',', '.') }}</h5>
+                @if($forfeitedDeposits > 0)<small class="text-muted" style="font-size: 0.7rem;">termasuk DP hangus Rp{{ number_format($forfeitedDeposits, 0, ',', '.') }}</small>@endif
             </div>
         </div>
     </div>
@@ -151,7 +152,7 @@
                                 <td class="ps-4">
                                     <div class="fw-bold text-primary font-monospace text-ellipsis">{{ $trx->invoice_number }}</div>
                                     <small class="text-muted text-ellipsis">
-                                        @if($trx->queue_number)#{{ $trx->queue_number }} · @endif{{ $trx->orderTypeLabel() }}{{ $trx->table_name ? ' · ' . $trx->table_name : '' }}{{ $trx->online_platform ? ' · ' . $trx->online_platform : '' }}{{ $trx->customer_name ? ' · ' . $trx->customer_name : '' }}
+                                        @if($trx->queue_number)#{{ $trx->queue_number }} · @endif{{ $trx->orderTypeLabel() }}{{ $trx->table_name ? ' · ' . $trx->table_name : '' }}{{ $trx->customer_name ? ' · ' . $trx->customer_name : '' }}
                                     </small>
                                 </td>
                                 <td class="text-muted small">{{ ($trx->paid_at ?? $trx->created_at)->format('d/m/Y H:i:s') }}</td>

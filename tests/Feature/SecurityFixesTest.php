@@ -76,7 +76,7 @@ class SecurityFixesTest extends TestCase
 
         $bill = Transaction::open()->firstOrFail();
         $this->assertSame("Datang 4 orang\nAlergi kacang", $bill->notes);
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))->get('/tickets/kitchen')
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))->get('/tickets/kitchen')
             ->assertSee('Catatan pesanan')->assertSee('Alergi kacang');
     }
 
@@ -120,7 +120,7 @@ class SecurityFixesTest extends TestCase
         $detail = TransactionDetail::latest('id')->firstOrFail();
         $detail->update(['quantity' => 0, 'voided_quantity' => 1]);
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
         $this->assertSame('pending', $detail->fresh()->ticket_status);
     }
@@ -328,7 +328,26 @@ class SecurityFixesTest extends TestCase
         $detail = $bill->details()->where('station', 'kitchen')->firstOrFail();
         Transaction::whereKey($bill->id)->update(['created_at' => now()->subDays(2)]);
 
-        $this->actingAs($this->demoUser('owner@smartkasir.com'))
+        $this->actingAs($this->demoUser('admin@smartkasir.com'))
             ->patch("/tickets/kitchen/{$detail->id}/status", ['ticket_status' => 'ready'])->assertNotFound();
+    }
+
+    public function test_login_on_a_shared_device_skips_a_page_the_new_role_cannot_open(): void
+    {
+        // Kitchen session expired on /tickets/kitchen; the barista logs in on the same tablet.
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'barista@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('tickets.index', 'barista'));
+        auth()->logout();
+
+        $this->get('/reservations')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'waiter@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('waiter.index'));
+        auth()->logout();
+
+        // A page the role may open is still honoured.
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'kitchen@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('tickets.index', 'kitchen'));
     }
 }

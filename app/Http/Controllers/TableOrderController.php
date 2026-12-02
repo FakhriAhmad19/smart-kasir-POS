@@ -26,6 +26,7 @@ class TableOrderController extends Controller
         return view('orders.menu', $this->menuData($menu) + [
             'mode' => 'waiter',
             'tableBoard' => $this->tableBoard(),
+            'deliveries' => $this->deliveries(),
             'fixedTable' => null,
             'submitUrl' => route('waiter.orders.store'),
         ]);
@@ -34,7 +35,71 @@ class TableOrderController extends Controller
     /** Live table map for the waiter screen (polled). */
     public function waiterTables()
     {
-        return response()->json(['success' => true, 'tables' => $this->tableBoard()]);
+        return response()->json(['success' => true, 'tables' => $this->tableBoard(), 'deliveries' => $this->deliveries()]);
+    }
+
+    /** Waiter confirms that these ready items are on the guest's table. */
+    public function waiterServe(Request $request)
+    {
+        $request->validate([
+            'detail_ids' => 'required|array|min:1|max:100',
+            'detail_ids.*' => 'integer',
+        ], [
+            'detail_ids.*' => 'Pilih item yang sudah diantar.',
+        ]);
+
+        $served = $this->deliverableItems()
+            ->whereIn('id', $request->detail_ids)
+            ->update(['ticket_status' => TransactionDetail::TICKET_SERVED]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $served ? "{$served} item ditandai sudah diantar." : 'Item sudah ditandai sebelumnya.',
+            'tables' => $this->tableBoard(),
+            'deliveries' => $this->deliveries(),
+        ]);
+    }
+
+    /**
+     * Ready dine-in items still waiting to be taken to their table, whether
+     * the bill is still open or was paid at the cashier first.
+     */
+    private function deliverableItems()
+    {
+        return TransactionDetail::query()
+            ->where('ticket_status', TransactionDetail::TICKET_READY)
+            ->where('quantity', '>', 0)
+            ->whereHas('transaction', fn ($q) => $q
+                ->whereIn('status', [Transaction::STATUS_OPEN, Transaction::STATUS_PAID])
+                ->whereNotNull('app_table_id')
+                ->where('created_at', '>=', now()->subDay())); // same window as the kitchen/bar board
+    }
+
+    /** "Siap diantar" list for the waiter, grouped per table, oldest first. */
+    private function deliveries(): array
+    {
+        return $this->deliverableItems()
+            ->with(['transaction:id,table_name,customer_name,queue_number', 'product:id,name'])
+            ->orderBy('updated_at')
+            ->get()
+            ->groupBy('app_transaction_id')
+            ->map(function ($lines) {
+                $bill = $lines->first()->transaction;
+
+                return [
+                    'table_name' => $bill->table_name,
+                    'customer_name' => $bill->customer_name,
+                    'queue_number' => $bill->queue_number,
+                    'items' => $lines->map(fn ($d) => [
+                        'id' => $d->id,
+                        'name' => $d->product->name ?? 'Produk',
+                        'quantity' => $d->quantity,
+                        'station' => $d->station,
+                        'options' => collect($d->modifiers)->pluck('option')->join(', '),
+                        'notes' => $d->notes,
+                    ])->values()->all(),
+                ];
+            })->values()->all();
     }
 
     /**
@@ -49,9 +114,12 @@ class TableOrderController extends Controller
             ->get()
             ->keyBy('app_table_id');
 
+        $reservations = \App\Models\Reservation::upcomingByTable();
+
         return CafeTable::where('is_active', true)->ordered()->get(['id', 'name', 'area', 'capacity'])
-            ->map(function (CafeTable $table) use ($bills) {
+            ->map(function (CafeTable $table) use ($bills, $reservations) {
                 $bill = $bills->get($table->id);
+                $reservation = $reservations->get($table->id);
 
                 return [
                     'id' => $table->id,
@@ -59,6 +127,13 @@ class TableOrderController extends Controller
                     'area' => $table->area ?: 'Lainnya',
                     'capacity' => $table->capacity,
                     'bill' => $bill ? $this->billSummary($bill) : null,
+                    // Booked guest due soon (keep the table free) or already seated.
+                    'reservation' => $reservation ? [
+                        'seated' => $reservation->status === \App\Models\Reservation::STATUS_SEATED,
+                        'time' => $reservation->reserved_at->format('H:i'),
+                        'name' => $reservation->customer_name,
+                        'party_size' => $reservation->party_size,
+                    ] : null,
                 ];
             })->values()->all();
     }
@@ -108,6 +183,7 @@ class TableOrderController extends Controller
         return view('orders.menu', $this->menuData($menu) + [
             'mode' => 'guest',
             'tableBoard' => [],
+            'deliveries' => [],
             'fixedTable' => $table,
             'submitUrl' => route('table-order.store', $token),
         ]);
@@ -127,7 +203,7 @@ class TableOrderController extends Controller
         $bill = Transaction::open()->where('app_table_id', $table->id)->with($withItems)->latest('id')->first()
             ?? Transaction::paid()->where('app_table_id', $table->id)->where('paid_at', '>=', now()->subHours(2))
                 ->with($withItems)->latest('id')->get()
-                ->first(fn ($t) => $t->details->contains(fn ($d) => $d->ticket_status !== TransactionDetail::TICKET_READY));
+                ->first(fn ($t) => $t->details->contains(fn ($d) => ! $d->isDone()));
 
         $summary = $bill ? $this->billSummary($bill) : null;
         if ($summary) {

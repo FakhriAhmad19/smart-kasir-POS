@@ -26,4 +26,15 @@ class Setting extends Model
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);
     }
+
+    /**
+     * Public URL of the store logo uploaded by the owner, or null when none is set.
+     * Used for the sidebar/login brand mark and the browser tab icon.
+     */
+    public static function logoUrl(): ?string
+    {
+        $path = static::get('store_logo');
+
+        return $path ? asset('storage/' . $path) : null;
+    }
 }

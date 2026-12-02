@@ -12,9 +12,9 @@ class ExpenseTest extends TestCase
     public function test_expense_creation_is_recorded(): void
     {
         $this->seed();
-        $owner = $this->demoUser('owner@smartkasir.com');
+        $admin = $this->demoUser('admin@smartkasir.com');
 
-        $this->actingAs($owner)->post('/expenses', [
+        $this->actingAs($admin)->post('/expenses', [
             'category' => 'Listrik & Air',
             'amount' => 100000,
             'expense_date' => date('Y-m-d'),

@@ -140,19 +140,21 @@
                         <i class="bi bi-exclamation-triangle-fill fs-5"></i> Peringatan Stok Menipis
                         ({{ $lowStockProducts->count() }})
                     </h6>
+                    @can('manage-products')
                     <a href="{{ route('products.index', ['low_stock' => 1]) }}"
                         class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">Lihat Semua</a>
+                    @endcan
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 table-wrap">
                             <thead class="bg-light text-uppercase fw-bold text-secondary"
                                 style="font-size: 0.725rem; letter-spacing: 0.05em;">
                                 <tr>
                                     <th class="ps-4">Produk</th>
                                     <th>Kategori</th>
                                     <th class="text-center">Sisa Stok</th>
-                                    <th class="text-center pe-4">Aksi Restock</th>
+                                    @can('manage-stock-in')<th class="text-center pe-4">Aksi Restock</th>@endcan
                                 </tr>
                             </thead>
                             <tbody>
@@ -176,6 +178,7 @@
                                                 {{ $product->stock }} pcs
                                             </span>
                                         </td>
+                                        @can('manage-stock-in')
                                         <td class="text-center pe-4">
                                             <a href="{{ route('stock-ins.create') }}"
                                                 class="btn btn-sm btn-outline-primary rounded-pill py-1 px-3 fw-semibold"
@@ -183,6 +186,7 @@
                                                 + Restock
                                             </a>
                                         </td>
+                                        @endcan
                                     </tr>
                                 @empty
                                     <tr>
@@ -213,7 +217,7 @@
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
+                        <table class="table table-hover align-middle mb-0 table-wrap">
                             <thead class="bg-light text-uppercase fw-bold text-secondary"
                                 style="font-size: 0.725rem; letter-spacing: 0.05em;">
                                 <tr>

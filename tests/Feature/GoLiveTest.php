@@ -78,7 +78,13 @@ class GoLiveTest extends TestCase
 
         auth()->logout();
         $this->get('/tickets/kitchen')->assertRedirect('/login');
-        $this->post('/login', ['email' => 'owner@smartkasir.com', 'password' => 'password'])
+        $this->post('/login', ['email' => 'admin@smartkasir.com', 'password' => 'password'])
             ->assertRedirect('/tickets/kitchen');
+
+        // The owner only monitors: the kitchen screen would be a 403, so go home instead.
+        auth()->logout();
+        $this->get('/tickets/kitchen')->assertRedirect('/login');
+        $this->post('/login', ['email' => 'owner@smartkasir.com', 'password' => 'password'])
+            ->assertRedirect(route('dashboard'));
     }
 }

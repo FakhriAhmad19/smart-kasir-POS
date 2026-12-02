@@ -24,7 +24,7 @@
         <!-- Sidebar Navigation -->
         <aside class="app-sidebar p-3 d-flex flex-column" id="appSidebar">
             <div class="sidebar-brand d-flex align-items-center gap-2">
-                <span class="brand-mark"><i class="bi bi-cup-hot-fill"></i></span>
+                @include('partials.brand-mark')
                 <div class="min-w-0">
                     <div class="brand-name">{{ \App\Models\Setting::get('store_name', 'Restoku') }}</div>
                     <div class="brand-tag">Café POS</div>
@@ -51,6 +51,12 @@
                         </a>
                     @endif
                 @endcan
+
+                @canany(['process-transaction', 'view-financial-reports'])
+                <a href="{{ route('reservations.index') }}" class="sidebar-link {{ request()->routeIs('reservations.*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar-check"></i> <span>Reservasi</span>
+                </a>
+                @endcanany
 
                 @can('take-orders')
                 <a href="{{ route('waiter.index') }}" class="sidebar-link {{ request()->routeIs('waiter.*') ? 'active' : '' }}">
@@ -222,7 +228,9 @@
             </header>
 
             <!-- Main Page Content -->
-            <main class="p-3 p-md-4 flex-grow-1 overflow-auto">
+            {{-- Extra bottom space so the floating "Panduan" button never covers
+                 the last row or the pagination buttons. --}}
+            <main class="px-3 px-md-4 pt-3 pt-md-4 flex-grow-1 overflow-auto" style="padding-bottom: 5.5rem;">
                 {{ $slot }}
             </main>
         </div>
@@ -245,6 +253,22 @@
                     text: @json(session('success')),
                     confirmButtonColor: '#2563eb',
                     confirmButtonText: 'OK',
+                });
+            });
+        </script>
+    @endif
+
+    @if(session('toast'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: @json(session('toast')),
+                    showConfirmButton: false,
+                    timer: 1500,
+                    timerProgressBar: true,
                 });
             });
         </script>

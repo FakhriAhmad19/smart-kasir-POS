@@ -36,7 +36,7 @@
         <div class="c queue">{{ $transaction->queue_number }}</div>
     @endif
 
-    <div class="b">{{ $transaction->orderTypeLabel() }}@if($transaction->table_name) - {{ $transaction->table_name }}@endif @if($transaction->online_platform) - {{ $transaction->online_platform }}@endif</div>
+    <div class="b">{{ $transaction->orderTypeLabel() }}@if($transaction->table_name) - {{ $transaction->table_name }}@endif</div>
     <table>
         @if($transaction->customer_name)<tr><td>Nama</td><td class="r">{{ $transaction->customer_name }}</td></tr>@endif
         <tr><td>No. Trx</td><td class="r">{{ $transaction->invoice_number }}</td></tr>
@@ -69,6 +69,10 @@
         @if($transaction->tax_amount > 0)<tr><td>Pajak</td><td class="r">{{ $rp($transaction->tax_amount) }}</td></tr>@endif
         <tr class="b"><td>TOTAL</td><td class="r">{{ $rp($transaction->final_amount) }}</td></tr>
         @if($isPaid)
+            @if($transaction->deposit_amount > 0)
+                <tr><td>DP Reservasi</td><td class="r">-{{ $rp($transaction->deposit_amount) }}</td></tr>
+                <tr class="b"><td>Sisa Tagihan</td><td class="r">{{ $rp(max(0, $transaction->amountDue())) }}</td></tr>
+            @endif
             <tr><td>Metode</td><td class="r">{{ strtoupper($transaction->payment_method) }}</td></tr>
             <tr><td>Bayar</td><td class="r">{{ $rp($transaction->paid_amount) }}</td></tr>
             <tr><td>Kembali</td><td class="r">{{ $rp($transaction->change_amount) }}</td></tr>
