@@ -29,3 +29,5 @@ Thumbs.db
 
 # Paket deploy (dibuat oleh scripts/build-deploy.sh; jangan di-commit)
 /smart-kasir-POS-deploy*.zip
+# Foto menu demo: hanya ikut paket deploy (disalin oleh build-deploy.sh), tidak masuk git
+/resources/menu-photos/*.jpg
